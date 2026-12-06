@@ -1452,10 +1452,11 @@
   const num = value => typeof value === 'number' && Number.isFinite(value);
   const threshold = alert => { const m = /^threshold_(\d+)$/.exec(String(alert.key)); return m ? Number(m[1]) : null; };
 
-  // Pure: parsed file (or null when missing/invalid) -> { level: 'red'|'amber'|'ok', status, detail, alerts }.
+  // Pure: parsed file (or null when missing/invalid) -> { level: 'red'|'amber'|'neutral'|'ok', status, detail, alerts }.
   function quotaView(data, nowSeconds) {
     const down = { level: 'red', status: DOWN, detail: 'AI 額度：—', alerts: [] };
     if (data === null || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.alerts)) return down;
+    if (data.error === 'not_connected' && data.updated_at === null && data.codex === null && data.alerts.length === 0) return { ...down, level: 'neutral', status: 'AI 額度監看未接上（VM）' };
     const alerts = data.alerts.filter(a => a && typeof a === 'object' && typeof a.message_zh === 'string');
     const text = a => clip(a.message_zh);
     const high = alerts.filter(a => a.level === 'high').sort((a, b) => (threshold(b) ?? 100) - (threshold(a) ?? 100));
@@ -1558,11 +1559,11 @@
     return ['A', 'B'].map((bot, index) => {
       const item = data.bots.find(entry => entry && entry.bot === bot);
       const down = `${index + 1} 號機狀態讀不到，無法確認能不能開新倉`;
-      if (!item || !['ok', 'halted', 'unknown'].includes(item.state) ||
+      if (!item || !['ok', 'halted', 'unknown', 'stopped'].includes(item.state) ||
           typeof item.message_zh !== 'string' || !item.message_zh.trim()) return row('amber', down);
       if (item.state === 'ok') return null;
-      return row(item.state === 'halted' ? 'red' : 'amber', item.message_zh);
-    }).filter(Boolean).sort((a, b) => (a.level === 'red' ? 0 : 1) - (b.level === 'red' ? 0 : 1));
+      return row(item.state === 'halted' ? 'red' : item.state === 'stopped' ? 'neutral' : 'amber', item.message_zh);
+    }).filter(Boolean).sort((a, b) => ({ red: 0, amber: 1, neutral: 2 }[a.level] - { red: 0, amber: 1, neutral: 2 }[b.level]));
   }
 
   let hasData = false;

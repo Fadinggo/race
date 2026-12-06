@@ -35,6 +35,19 @@ test('thresholds covered by a higher threshold are dropped', () => {
   assert.equal(covered.status, 'h');
 });
 
+test('not connected is neutral with a dash', () => {
+  const v = quotaView({ updated_at: null, codex: null, alerts: [], error: 'not_connected' }, NOW);
+  assert.deepEqual([v.level, v.status, v.detail], ['neutral', 'AI 額度監看未接上（VM）', 'AI 額度：—']);
+});
+
+test('not connected with a high alert remains red', () => {
+  const v = quotaView({ updated_at: null, codex: null, alerts: [alert('a', 'high', 'danger')], error: 'not_connected' }, NOW);
+  assert.deepEqual([v.level, v.status], ['red', 'danger']);
+  for (const data of [{ updated_at: NOW, codex: null }, { updated_at: null, codex: {} }, {}]) {
+    assert.equal(quotaView({ alerts: [], error: 'not_connected', ...data }, NOW).level, 'red');
+  }
+});
+
 test('unavailable snapshot is red with a dash', () => {
   const v = quotaView({ updated_at: null, codex: null, alerts: [], error: 'unavailable' }, NOW);
   assert.deepEqual([v.level, v.status, v.detail], ['red', 'AI 額度資料暫無', 'AI 額度：—']);
@@ -52,7 +65,7 @@ test('stale data is red and shows MM/DD HH:mm', () => {
 });
 
 test('missing or invalid file is red unavailable', () => {
-  for (const bad of [null, [], 'x', {}, { alerts: 'no' }]) assert.equal(quotaView(bad, NOW).status, 'AI 額度資料暫無');
+  for (const bad of [null, [], 'x', {}, { alerts: 'no' }]) assert.deepEqual([quotaView(bad, NOW).level, quotaView(bad, NOW).status], ['red', 'AI 額度資料暫無']);
 });
 
 test('messages are clipped to 200 characters', () => {

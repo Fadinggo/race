@@ -29,6 +29,14 @@ test('unknown is amber and red comes first', () => {
     [row('red', '暫停'), row('amber', '未知原因')]);
 });
 
+test('stopped is visible and sorted after warnings', () => {
+  const stopped = '1 號機（A0 回踩）停機中（刻意停機，未上線）';
+  for (const [state, level] of [['halted', 'red'], ['unknown', 'amber']]) {
+    assert.deepEqual(botStatusView(file([bot('A', 'stopped', stopped), bot('B', state, '警示')]), UPDATED),
+      [row(level, '警示'), row('neutral', stopped)]);
+  }
+});
+
 test('invalid snapshots are unavailable', () => {
   for (const data of [null, [], 'x', {}, file([], '123'), file([], NaN), { ...file(), schema_version: 2 }, { ...file(), bots: null }]) {
     assert.deepEqual(botStatusView(data, UPDATED), [row('amber', down)]);
