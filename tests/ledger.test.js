@@ -138,24 +138,24 @@ test('Taipei day folds show filtered counts and four-decimal USDT net; desktop o
   assert.deepEqual(groups.map(group => group.children[0].textContent), [
     '11/02（2 筆，淨 +1.5000 USDT）',     '11/01（1 筆，淨 -3.0000 USDT）'
   ]);
-  assert.deepEqual(groups.map(group => group.open), [true, false]);
+  assert.deepEqual(groups.map(group => group.open), [true, true]);
   assert.deepEqual(tradeRows(container)[1].children.map(cell => cell.textContent).slice(0, 2), ['00:30:00', '1 號機（A0 回踩）']);
   assert.equal(nodes(container).some(node => node.tagName === 'img'), false);
   dashboard.renderGroupedRows(doc, container, dayTrades(), 'all', state(), dayNow, true);
-  assert.deepEqual(dayGroups(container).map(group => group.open), [true, false]);
+  assert.deepEqual(dayGroups(container).map(group => group.open), [true, true]);
 });
 
 test('default disclosure state follows the 600px media query', () => {
   const previous = global.matchMedia;
   try {
-    for (const phone of [true, false]) {
+    for (const phone of [true, true]) {
       global.matchMedia = query => {
         assert.equal(query, '(max-width: 600px)');
         return { matches: phone };
       };
       const container = new TextNode('div');
       dashboard.renderGroupedRows(doc, container, dayTrades(), 'all', state(), dayNow);
-      assert.deepEqual(dayGroups(container).map(group => group.open), [true, false]);
+      assert.deepEqual(dayGroups(container).map(group => group.open), [true, true]);
     }
   } finally { global.matchMedia = previous; }
 });
@@ -251,4 +251,20 @@ test('filters use OR within each group and AND between groups', () => {
   filters.result.clear();
   dashboard.renderGroupedRows(doc, container, dayTrades(), filters, state(), dayNow);
   assert.equal(tradeRows(container).length, 2);
+});
+
+
+test('ledger limits filtered rows to ten and toggles all without losing rows', () => {
+  const container = new TextNode('div');
+  const saved = state();
+  const trades = Array.from({ length: 15 }, (_, i) => trade({ timestamp: dayNow + i * 1000, price: String(i), event: 'open' }));
+  dashboard.renderGroupedRows(doc, container, trades, 'all', saved, dayNow);
+  assert.equal(tradeRows(container).filter(row => !row.hidden).length, 10);
+  assert.equal(tradeRows(container)[0].children[4].textContent, '14');
+  assert.equal(container.children.at(-1).textContent, '顯示更多');
+  container.children.at(-1).click();
+  assert.equal(tradeRows(container).filter(row => !row.hidden).length, 15);
+  assert.equal(container.children.at(-1).textContent, '顯示較少');
+  container.children.at(-1).click();
+  assert.equal(tradeRows(container).filter(row => !row.hidden).length, 10);
 });
