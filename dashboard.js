@@ -257,50 +257,57 @@
     card.append(element(doc, 'h2', displayName(trader.name)));
     const balance = element(doc, 'div', fixed(trader.equity) + ' ', 'big');
     balance.append(element(doc, 'small', currencyText(trader.currency)));
-    card.append(balance);
-    row(doc, card, '報酬率', view.roiText, signedClass(view.roi));
-    row(doc, card, '年化報酬率', view.annualText, view.annual === null || view.days < 7 ? 'muted' : signedClass(view.annual));
-    if (view.annual !== null) card.append(element(doc, 'div', `開賽 ${Math.floor(view.days)} 天，天數太短時僅供參考`, 'api-cost-detail'));
+    row(doc, card, '權益', fixed(trader.equity) + ' ' + currencyText(trader.currency));
+    row(doc, card, '累計報酬率', view.roiText, signedClass(view.roi));
+    const bot = trader.name.replace('Grok-Trader-', '');
+    const statusLine = row(doc, card, '狀態', root.raceBotStatus?.cardStatus(bot, now / 1000) || '狀態未知');
+    statusLine.children[1].dataset.botCardStatus = bot;
+    row(doc, card, '持倉數', trader.positions === null ? '—' : String(trader.positions.length));
+    const more = element(doc, 'details', null, 'card-more');
+    more.append(element(doc, 'summary', '更多數字'), balance);
+    card.append(more);
+    row(doc, more, '年化報酬率', view.annualText, view.annual === null || view.days < 7 ? 'muted' : signedClass(view.annual));
+    if (view.annual !== null) more.append(element(doc, 'div', `開賽 ${Math.floor(view.days)} 天，天數太短時僅供參考`, 'api-cost-detail'));
     const start = trader.start === null ? '待確認' : `${fixed(trader.start)} ${currencyText(trader.currency)}`;
-    row(doc, card, '起始資金', start + (trader.deposited ? `（含追加 ${fixed(trader.deposited)}）` : ''));
-    row(doc, card, '全局累計總筆數', view.total);
-    row(doc, card, '統計起點', trader.totalsSince === null ? '待確認' : taipeiTime(trader.totalsSince) + ' 台灣');
-    row(doc, card, '累計更新', trader.totalsUpdated === null ? '尚無完整更新' : taipeiTime(trader.totalsUpdated) + ' 台灣');
+    row(doc, more, '起始資金', start + (trader.deposited ? `（含追加 ${fixed(trader.deposited)}）` : ''));
+    row(doc, more, '全局累計總筆數', view.total);
+    row(doc, more, '統計起點', trader.totalsSince === null ? '待確認' : taipeiTime(trader.totalsSince) + ' 台灣');
+    row(doc, more, '累計更新', trader.totalsUpdated === null ? '尚無完整更新' : taipeiTime(trader.totalsUpdated) + ' 台灣');
     if (trader.positions === null) {
-      row(doc, card, '持倉', '—', 'muted');
+      row(doc, more, '持倉', '—', 'muted');
     } else {
       for (const position of trader.positions) {
         const side = { long: '多', short: '空', net: '淨持倉' }[position.side] || position.side;
         const unit = position.unit || '';
         const average = price(position.averagePrice);
         const pnl = position.upl === null ? '—' : `${position.upl > 0 ? '+' : ''}${+position.upl.toPrecision(8)} ${position.uplCurrency || trader.currency || '—'}`;
-        row(doc, card, `持倉 ${position.inst} ${side} ${position.size ?? '—'}${unit} @${average}`,
+        row(doc, more, `持倉 ${position.inst} ${side} ${position.size ?? '—'}${unit} @${average}`,
           pnl, signedClass(position.upl)).className = 'row position-row';
       }
     }
     const amount = (value, partial) => value === null ? '—（partial／待補齊）'
       : `${fixed(value, 3)} ${currencyText(trader.currency)}${partial ? '（partial／資料不完整）' : ''}`;
-    row(doc, card, '全局累計手續費', amount(trader.feesTotal, trader.feesTotalPartial), signedClass(trader.feesTotal));
-    row(doc, card, '全局累計資金費', amount(trader.fundingTotal, trader.fundingTotalPartial), signedClass(trader.fundingTotal));
-    row(doc, card, '累計資料', trader.totalsStatus === 'complete' ? 'complete／完整' : 'partial／資料不完整');
+    row(doc, more, '全局累計手續費', amount(trader.feesTotal, trader.feesTotalPartial), signedClass(trader.feesTotal));
+    row(doc, more, '全局累計資金費', amount(trader.fundingTotal, trader.fundingTotalPartial), signedClass(trader.fundingTotal));
+    row(doc, more, '累計資料', trader.totalsStatus === 'complete' ? 'complete／完整' : 'partial／資料不完整');
     if (trader.hasApiCost) {
       const usd = value => value === null ? '—' : `${fixed(value, 4)} USD`;
-      row(doc, card, '交易損益', trader.netPnl === null ? '—' : `${trader.netPnl > 0 ? '+' : ''}${fixed(trader.netPnl, 4)} USDT`, signedClass(trader.netPnl));
-      row(doc, card, 'AI 花費（另計）', usd(trader.apiCostTotal));
-      card.append(element(doc, 'div', `GPT ${usd(trader.apiCostGpt)}／Claude ${usd(trader.apiCostClaude)}`, 'api-cost-detail'),
+      row(doc, more, '交易損益', trader.netPnl === null ? '—' : `${trader.netPnl > 0 ? '+' : ''}${fixed(trader.netPnl, 4)} USDT`, signedClass(trader.netPnl));
+      row(doc, more, 'AI 花費（另計）', usd(trader.apiCostTotal));
+      more.append(element(doc, 'div', `GPT ${usd(trader.apiCostGpt)}／Claude ${usd(trader.apiCostClaude)}`, 'api-cost-detail'),
         element(doc, 'div', `資料時間 ${trader.apiCostUpdated === null ? '—' : taipeiTime(trader.apiCostUpdated) + ' 台灣'}`, 'api-cost-detail'));
-      if (trader.apiCostIsAccountDebit === false) card.append(element(doc, 'div', 'AI 額度的花費，不從交易帳戶扣', 'api-cost-detail'));
+      if (trader.apiCostIsAccountDebit === false) more.append(element(doc, 'div', 'AI 額度的花費，不從交易帳戶扣', 'api-cost-detail'));
     } else {
       const settlementSummary = element(doc, 'div', null, 'settlement-summary');
       settlementSummary.dataset.trader = trader.name;
-      card.append(settlementSummary);
+      more.append(settlementSummary);
     }
-    row(doc, card, '今日筆數', view.today);
-    row(doc, card, '近 1 小時', view.lastHour);
+    row(doc, more, '今日筆數', view.today);
+    row(doc, more, '近 1 小時', view.lastHour);
     const status = freshness(trader, now, staleAfterMs);
     const state = element(doc, 'div', status.text, `trader-status ${status.className}`);
     state.dataset.traderStatus = trader.name;
-    card.append(state, element(doc, 'div', taipeiTime(trader.updated), 'trader-updated'));
+    more.append(state, element(doc, 'div', taipeiTime(trader.updated), 'trader-updated'));
     return card;
   }
 
@@ -411,10 +418,12 @@
       days.get(date).push({ trade, key });
     }
     const groups = [];
+    let rowIndex = 0;
     for (const [date, items] of days) {
       const group = element(doc, 'details', null, 'ledger-day');
       group.dataset.day = date;
-      group.open = state.days.has(date) ? state.days.get(date) : date === day(now);
+      group.open = state.showAll || (state.days.has(date) ? state.days.get(date) : rowIndex < 10);
+      group.hidden = !state.showAll && rowIndex >= 10;
       group.addEventListener('toggle', () => { if (group.isConnected !== false) state.days.set(date, group.open); });
       const closes = items.map(({ trade }) => trade).filter(trade => trade.event === 'close' || trade.event === 'partial_close');
       const amounts = closes.filter(trade => Number.isFinite(trade.pnl));
@@ -433,6 +442,8 @@
       const body = element(doc, 'tbody');
       for (const { trade, key } of items) {
         const line = element(doc, 'tr', null, 'ledger-trade');
+        const limited = rowIndex++ >= 10 && !state.showAll;
+        line.hidden = limited;
         const time = trade.timestamp == null ? '—' : new Intl.DateTimeFormat('en-GB', {
           timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
         }).format(trade.timestamp);
@@ -458,7 +469,7 @@
         function update() {
           const open = state.rows.has(key);
           line.setAttribute('aria-expanded', String(open));
-          detail.hidden = !open;
+          detail.hidden = line.hidden || !open;
         }
         function toggle() {
           if (state.rows.has(key)) state.rows.delete(key); else state.rows.add(key);
@@ -477,6 +488,13 @@
       groups.push(group);
     }
     if (!groups.length) groups.push(element(doc, 'p', '目前沒有可顯示的交易紀錄', 'muted'));
+    if (rowIndex > 10) {
+      const more = element(doc, 'button', state.showAll ? '顯示較少' : '顯示更多');
+      more.type = 'button';
+      container.toggleLedger = () => { state.showAll = !state.showAll; state.days.clear(); renderGroupedRows(doc, container, trades, mode, state, now, phone); };
+      more.addEventListener('click', () => container.toggleLedger());
+      groups.push(more);
+    }
     morph(container, groups);
   }
 
@@ -491,13 +509,6 @@
       return rawData;
     }));
     return pairSnapshot(data, history, previous);
-  }
-
-  // Single-column layout lists the notes right after the trader cards; wider layouts keep them below the ledger.
-  function placeNotesShelf(shelf, cards, ledger, afterCards) {
-    const anchor = afterCards ? cards : ledger;
-    // Mobile scrolling fires resize; re-inserting an unmoved shelf would drop focus inside the notes.
-    if (shelf && anchor && anchor.nextElementSibling !== shelf) anchor.after(shelf);
   }
 
   // Keep existing nodes (and their focus, scroll and open state) when data changes.
@@ -521,6 +532,7 @@
         if (old.nodeType === 3) {
           if (old.textContent !== fresh.textContent) old.textContent = fresh.textContent;
         } else if (old.nodeType === 1) {
+          if (old.nodeName === 'DETAILS' && old.classList.contains('card-more')) fresh.open = old.open;
           for (const attr of Array.from(old.attributes)) if (!fresh.hasAttribute(attr.name)) old.removeAttribute(attr.name);
           for (const attr of Array.from(fresh.attributes)) if (old.getAttribute(attr.name) !== attr.value) old.setAttribute(attr.name, attr.value);
           if (!old.classList.contains('settlement-summary')) sync(old, Array.from(fresh.childNodes));
@@ -764,24 +776,8 @@
       const height = ledger.getBoundingClientRect().height;
       if (height > filterHeight) { filterHeight = height; ledger.style.minHeight = `${height}px`; }
     };
-    const noteColumns = ['notes-a', 'notes-b'].map(id => doc.getElementById(id));
     const ledger = doc.querySelector('.ledger-section');
     if (ledger && root.ResizeObserver) new root.ResizeObserver(rememberFilterHeight).observe(ledger);
-    function placeNotes() {
-      const shelf = doc.getElementById('notes-shelf');
-      const style = root.getComputedStyle(cards);
-      const wideNotes = style.getPropertyValue('--notes-sides').trim() === '1';
-      placeNotesShelf(shelf, cards, ledger, style.getPropertyValue('--notes-after-cards').trim() === '1');
-      noteColumns.forEach((node, index) => {
-        const trader = index === 0 ? 'Grok-Trader-A' : 'Grok-Trader-B';
-        const panel = Array.from(cards.children).find(item => item.dataset.trader === trader);
-        const target = wideNotes && panel ? panel : shelf;
-        if (node && target && node.parentElement !== target) target.append(node);
-      });
-    }
-    root.addEventListener('resize', () => stableRender(doc.getElementById('notes-shelf'), placeNotes));
-    // Notes load independently of the snapshot, so place them before the first refresh too.
-    placeNotes();
     doc.addEventListener('race:notes-updated', event => layout?.updateNotes(event.detail));
     ledgerFilters?.addEventListener('click', event => {
       const button = event.target.closest('button[data-ledger-mode]');
@@ -792,6 +788,8 @@
       const wasFiltering = Object.values(ledgerMode).some(group => group.size);
       if (!wasFiltering) filterHeight = ledger?.getBoundingClientRect().height || 0;
       if (selected.has(value)) selected.delete(value); else selected.add(value);
+      ledgerOpenGroups.showAll = false;
+      ledgerOpenGroups.days.clear();
       const filtering = Object.values(ledgerMode).some(group => group.size);
       if (filtering) {
         filterHeight = Math.max(filterHeight, ledger?.getBoundingClientRect().height || 0);
@@ -823,6 +821,7 @@
       status.textContent = `${current.updated === null ? '尚無成功更新' : '資料更新：' + taipeiTime(current.updated) + ' 台灣'} ／ ` +
         (lastError ? '讀取失敗，保留上次資料並自動重試' : allFresh ? '每 30 秒檢查更新' : '部分資料尚未接通或已過期，請見各卡片');
       status.className = `data-status ${lastError ? 'neg' : allFresh ? 'muted' : 'warning'}`;
+      for (const node of cards.querySelectorAll('[data-bot-card-status]')) node.textContent = root.raceBotStatus?.cardStatus(node.dataset.botCardStatus, Date.now() / 1000) || '狀態未知';
       for (const node of cards.querySelectorAll('[data-trader-status]')) {
         const trader = current.traders.find(item => item.name === node.dataset.traderStatus);
         const state = freshness(trader, Date.now(), current.staleAfterMs);
@@ -905,7 +904,6 @@
           if (panel.firstElementChild) morph(panel.firstElementChild, Array.from(card.childNodes));
           else panel.append(card);
         }
-        placeNotes();
         doc.dispatchEvent(new Event('race:cards-updated'));
         if (hadPrevious) cards.classList.add('is-ready');
         });
@@ -1013,7 +1011,7 @@
     doc.addEventListener('visibilitychange', () => { if (!doc.hidden) refresh(); });
   }
 
-  const api = { normalizeLayers, renderLayers, fetchLayers, start, morph, number, timestamp, price, shortTaipeiTime, renderUpdated, pairSnapshot, freshness, traderView, renderCard, renderRows, groupTrades, renderGroupedRows, fetchPair, placeNotesShelf, stableRender, createRenderScheduler, restoreSavedScroll, startVersionCheck };
+  const api = { normalizeLayers, renderLayers, fetchLayers, start, morph, number, timestamp, price, shortTaipeiTime, renderUpdated, pairSnapshot, freshness, traderView, renderCard, renderRows, groupTrades, renderGroupedRows, fetchPair, stableRender, createRenderScheduler, restoreSavedScroll, startVersionCheck };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (typeof document !== 'undefined') {
     const begin = () => {
@@ -1631,6 +1629,14 @@
     }).filter(Boolean).sort((a, b) => ({ red: 0, amber: 1, neutral: 2 }[a.level] - { red: 0, amber: 1, neutral: 2 }[b.level]));
   }
 
+  function cardStatus(bot, nowSeconds = Date.now() / 1000) {
+    if (!['A', 'B'].includes(bot) || !latest) return '狀態未知';
+    const item = Array.isArray(latest.bots) ? latest.bots.find(entry => entry && entry.bot === bot) : null;
+    const view = botStatusView({ ...latest, bots: item ? [item, { bot: bot === 'A' ? 'B' : 'A', state: 'ok', message_zh: 'ok' }] : [] }, nowSeconds);
+    if (!item || view.some(entry => entry.level === 'amber')) return '狀態未知';
+    return item.state === 'ok' ? '可以開單' : `停單：${clip(item.message_zh).replace(/^.*?目前不開新倉[：:]\s*/, '')}`;
+  }
+
   let hasData = false;
   let latest;
   let redraw = () => {};
@@ -1673,7 +1679,7 @@
     root.setTimeout(fail, 30000);
   }
 
-  const api = { botStatusView, start, update, fail };
+  const api = { botStatusView, cardStatus, start, update, fail };
   root.raceBotStatus = api;
   if (typeof module === 'object' && module.exports) module.exports.botStatus = api;
   if (typeof document !== 'undefined') {

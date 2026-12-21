@@ -138,3 +138,14 @@ test('fetchPair sends data.json status before rejecting a mismatched snapshot', 
     global.raceBotStatus = original;
   }
 });
+
+
+test('card status shares banner validation and becomes unknown for stale or invalid data', () => {
+  const { cardStatus, update } = dashboard.botStatus;
+  update(file([bot('A', 'halted', '測試原因'), bot('B')]));
+  assert.equal(cardStatus('A', UPDATED), '停單：測試原因');
+  assert.equal(cardStatus('B', UPDATED), '可以開單');
+  assert.equal(cardStatus('A', UPDATED + 1500), '狀態未知');
+  update({ schema_version: 1, updated: UPDATED, bots: {} });
+  assert.equal(cardStatus('A', UPDATED), '狀態未知');
+});
