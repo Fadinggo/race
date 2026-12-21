@@ -209,7 +209,7 @@ test('global totals include their own start and update times and survive an empt
   assert.equal(trader.totalsUpdated, now - 30000);
   assert.equal(dashboard.traderView(trader, [], now).total, '120');
   const card = dashboard.renderCard(documentSink, trader, [], now);
-  const values = new Map(descendants(card).filter(node => node.className === 'row')
+  const values = new Map(card.children.filter(node => node.className === 'row')
     .map(node => node.children.map(child => child.textContent)));
   assert.equal(values.get('全局累計總筆數'), '120');
   assert.equal(values.get('全局累計手續費'), '-0.300 USDT');
@@ -245,7 +245,7 @@ test('each cumulative field reports partial independently from recent pagination
   const trader = dashboard.pairSnapshot(data, makeHistory()).traders[0];
   assert.equal(dashboard.traderView(trader, [], now).total, '25');
   const card = dashboard.renderCard(documentSink, trader, [], now);
-  const values = new Map(descendants(card).filter(node => node.className === 'row')
+  const values = new Map(card.children.filter(node => node.className === 'row')
     .map(node => node.children.map(child => child.textContent)));
   assert.equal(values.get('全局累計手續費'), '-0.020 USDT（partial／資料不完整）');
   assert.equal(values.get('全局累計資金費'), '—（partial／待補齊）');
@@ -316,6 +316,44 @@ test('the top update line follows data.json generated_at, not the page-open time
   assert.deepEqual(shown((now - 60000) / 1000), ['資料更新時間 10/30 02:59', 'data-updated']);
 });
 
+test('notes shelf moves right after the trader cards in single-column layout and back below the ledger otherwise', () => {
+  // .wrap children in index.html order, with only the sibling API placeNotesShelf uses.
+  const wrap = [];
+  let moves = 0;
+  const block = id => ({
+    id,
+    get nextElementSibling() { return wrap[wrap.indexOf(this) + 1] || null; },
+    after(node) {
+      moves++;
+      wrap.splice(wrap.indexOf(node), 1);
+      wrap.splice(wrap.indexOf(this) + 1, 0, node);
+    }
+  });
+  wrap.push(...['cards', 'positions', 'watchlist', 'chart', 'ledger', 'notes-shelf'].map(block));
+  const [cards, ledger, shelf] = ['cards', 'ledger', 'notes-shelf'].map(id => wrap.find(node => node.id === id));
+  const state = () => [wrap.map(node => node.id).join(' > '), moves];
+  dashboard.placeNotesShelf(shelf, cards, ledger, false);
+  assert.deepEqual(state(), ['cards > positions > watchlist > chart > ledger > notes-shelf', 0]);
+  dashboard.placeNotesShelf(shelf, cards, ledger, true);
+  // A second resize in the same layout must not re-insert the shelf.
+  dashboard.placeNotesShelf(shelf, cards, ledger, true);
+  assert.deepEqual(state(), ['cards > notes-shelf > positions > watchlist > chart > ledger', 1]);
+  dashboard.placeNotesShelf(shelf, cards, ledger, false);
+  assert.deepEqual(state(), ['cards > positions > watchlist > chart > ledger > notes-shelf', 2]);
+});
+
+test('index.html sets notes-after-cards only in the one-column rule and lists the notes shelf after the ledger', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const flagged = html.split('\n').filter(line => line.includes('--notes-after-cards'));
+  assert.equal(flagged.length, 1);
+  assert.match(flagged[0], /^@media\(max-width:760px\)\{.*\.cards,\.notes-shelf\{grid-template-columns:1fr;/);
+  // Multi-column layouts keep this static order: trader cards, ..., ledger, then the notes shelf.
+  const [cards, ledger, shelf] = ['id="cards"', 'class="ledger-section"', 'id="notes-shelf"'].map(marker => html.indexOf(marker));
+  assert.ok(cards >= 0 && cards < ledger && ledger < shelf);
+  assert.match(html, /data-ledger-mode="A"[^>]*>1 號機（A0 回踩）<\/button>/);
+  assert.match(html, /data-ledger-mode="B"[^>]*>2 號機（B0 突破）<\/button>/);
+});
+
 test('new account fields display separate trading PNL and AI costs for both traders', () => {
   const data = makeData();
   for (const [index, trader] of Object.values(data.traders).entries()) Object.assign(trader, {
@@ -328,7 +366,7 @@ test('new account fields display separate trading PNL and AI costs for both trad
   const snapshot = dashboard.pairSnapshot(data, makeHistory());
   for (const [index, trader] of snapshot.traders.entries()) {
     const card = dashboard.renderCard(documentSink, trader, [], now);
-    const values = new Map(descendants(card).filter(node => node.className === 'row')
+    const values = new Map(card.children.filter(node => node.className === 'row')
       .map(node => node.children.map(child => child.textContent)));
     assert.equal(values.get('交易損益'), index ? '-0.1234 USDT' : '+0.2500 USDT');
     assert.equal(values.get('AI 花費（另計）'), index ? '0.0000 USD' : '10.5126 USD');
@@ -339,7 +377,7 @@ test('new account fields display separate trading PNL and AI costs for both trad
     assert.doesNotMatch(card.textContent, /過時的淨損益說明|累計 API 花費/);
     assert.match(values.get('全局累計手續費'), /^-0\.[23]00 USDT/);
     assert.equal(card.children.find(node => node.className === 'settlement-summary'), undefined);
-    assert.doesNotMatch(card.textContent, /交易員填報|扣除 API 後淨損益|-10\.5 USDT/);
+    assert.doesNotMatch(card.textContent, /未知|交易員填報|扣除 API 後淨損益|-10\.5 USDT/);
   }
   data.traders['Grok-Trader-A'].api_cost_total_usd = null;
   const missing = dashboard.renderCard(documentSink, dashboard.pairSnapshot(data, makeHistory()).traders[0], [], now);
@@ -382,7 +420,7 @@ test('position card uses the position section precision and avoids missing-unit 
     { inst: 'ETH', side: 'long', sz: 1, avgPx: 2, upl: -0.12345678 }
   ] });
   const card = dashboard.renderCard(documentSink, dashboard.pairSnapshot(data, makeHistory()).traders[0], [], now);
-  const line = descendants(card).find(node => node.className === 'row position-row');
+  const line = card.children.find(node => node.className === 'row position-row');
   assert.equal(line.children[1].textContent, '-0.12345678 —');
   assert.doesNotMatch(line.textContent, /未提供|（—）/);
 });
@@ -403,7 +441,7 @@ test('legacy account and ledger fields retain their existing fallback paths', ()
   const snapshot = dashboard.pairSnapshot(data, makeHistory());
   assert.equal(dashboard.traderView(snapshot.traders[0], snapshot.trades, now).today, '≥1');
   const card = dashboard.renderCard(documentSink, snapshot.traders[0], snapshot.trades, now);
-  assert.ok(descendants(card).some(node => node.className === 'settlement-summary'));
+  assert.ok(card.children.some(node => node.className === 'settlement-summary'));
   const container = new TextNode('tbody');
   dashboard.renderRows(documentSink, container, snapshot.trades);
   assert.match(container.textContent, /03:00:00/);

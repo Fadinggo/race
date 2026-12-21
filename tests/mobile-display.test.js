@@ -31,7 +31,7 @@ test('annualized return uses snapshot time, requires a day and marks short runs'
   account.totals_since = now / 1000 - 2 * 86400;
   trader = dashboard.pairSnapshot(data, makeHistory()).traders[0];
   const card = dashboard.renderCard(documentSink, trader, [], now);
-  const annual = descendants(card).find(node => node.children[0]?.textContent === '年化報酬率');
+  const annual = card.children.find(node => node.children[0]?.textContent === '年化報酬率');
   assert.equal(annual.children[1].textContent, '>+9999%');
   assert.equal(annual.children[1].className, 'muted');
   assert.match(card.textContent, /開賽 2 天，天數太短時僅供參考/);
@@ -64,29 +64,4 @@ test('render waits for two seconds after the last interaction', () => {
   assert.equal(count, 0);
   now++; timer();
   assert.equal(count, 1);
-});
-
-
-test('card face has four metrics and keeps the other numbers in a closed disclosure', () => {
-  const trader = dashboard.pairSnapshot(makeData(), makeHistory()).traders[0];
-  const card = dashboard.renderCard(documentSink, trader, [], now);
-  assert.deepEqual(card.children.filter(node => node.className === 'row').map(node => node.children[0].textContent),
-    ['權益', '累計報酬率', '狀態', '持倉數']);
-  const more = card.children.find(node => node.tagName === 'details');
-  assert.ok(!more.open);
-  assert.equal(more.children[0].textContent, '更多數字');
-  assert.match(more.textContent, /年化報酬率.*起始資金.*統計起點/);
-});
-
-test('main page order and closed more-data container include all extra sections', () => {
-  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../index.html'), 'utf8');
-  const body = html.slice(html.indexOf('<div class="wrap is-loading">'));
-  const markers = ['id="bot-status"', '<h1>', 'id="data-updated"', 'id="data-status"', 'id="cards"',
-    'id="health-layers"', 'id="eqc"', 'id="positions"', 'class="ledger-section"', '<details class="more-data">'];
-  const positions = markers.map(marker => body.indexOf(marker));
-  assert.ok(positions.every((position, i) => position >= 0 && (!i || position > positions[i - 1])));
-  const more = body.slice(positions.at(-1));
-  assert.match(more, /^<details class="more-data"><summary>更多資料<\/summary>/);
-  for (const marker of ['id="watchlist"', 'id="notes-shelf"', 'id="notes-a"', 'id="notes-b"', 'id="quota-slot"', 'id="quota-block"', 'id="quota-list"', '原 TRADING ARENA']) assert.ok(more.includes(marker));
-  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../dashboard.js'), 'utf8'), /note.kind === 'daily_settlement'/);
 });
