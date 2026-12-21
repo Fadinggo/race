@@ -771,7 +771,7 @@
       const shelf = doc.getElementById('notes-shelf');
       const style = root.getComputedStyle(cards);
       const wideNotes = style.getPropertyValue('--notes-sides').trim() === '1';
-      placeNotesShelf(shelf, cards, ledger, style.getPropertyValue('--notes-after-cards').trim() === '1');
+      placeNotesShelf(shelf, doc.getElementById('health-layers') || cards, ledger, style.getPropertyValue('--notes-after-cards').trim() === '1'); // notes go below the health section, which sits right under the cards
       noteColumns.forEach((node, index) => {
         const trader = index === 0 ? 'Grok-Trader-A' : 'Grok-Trader-B';
         const panel = Array.from(cards.children).find(item => item.dataset.trader === trader);
