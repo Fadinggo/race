@@ -446,3 +446,28 @@ test('legacy account and ledger fields retain their existing fallback paths', ()
   dashboard.renderRows(documentSink, container, snapshot.trades);
   assert.match(container.textContent, /03:00:00/);
 });
+
+
+test('health layers normalize, render safely, and hide on missing or malformed data', async () => {
+  const attack = '<img src=x onerror=alert(1)>';
+  const layer = (order, state, pct) => ({ order, name: attack, state, pct, now: attack, next: attack });
+  const data = { updated: '2026-12-22T02:50:00+08:00', layers: [layer(2, 'unknown', 101), layer(1, 'ok', -5), layer(3, 'part', 'bad'), layer(4, 'none', 50)] };
+  const normalized = dashboard.normalizeLayers(data);
+  assert.deepEqual(normalized.layers.map(item => [item.order, item.label, item.pct]), [[1, '夠用', 0], [2, '還沒查', 100], [3, '半套', 0], [4, '缺', 50]]);
+  const section = new TextNode('section');
+  dashboard.renderLayers(documentSink, section, normalized);
+  assert.equal(section.hidden, false);
+  assert.match(section.textContent, /更新：12-22 02:50/);
+  assert.ok(section.textContent.includes(attack));
+  assert.equal(descendants(section).filter(node => node.tagName === 'img').length, 0);
+  assert.deepEqual(descendants(section).filter(node => node.tagName === 'i').map(node => node.style.width), ['0%', '100%', '0%', '50%']);
+  assert.equal(dashboard.normalizeLayers({ updated: 'bad', layers: [] }), null);
+  assert.equal(dashboard.normalizeLayers({ updated: data.updated, layers: [{}] }), null);
+  let request;
+  assert.equal(await dashboard.fetchLayers(async (url, options) => { request = [url, options]; return { ok: false }; }, undefined, 123), null);
+  assert.equal(request[0], 'layers.json?v=123');
+  assert.equal(request[1].cache, 'no-store');
+  assert.equal(await dashboard.fetchLayers(async () => ({ ok: true, json: async () => { throw new Error('bad JSON'); } }), undefined, 1), null);
+  dashboard.renderLayers(documentSink, section, null);
+  assert.equal(section.hidden, true);
+});
