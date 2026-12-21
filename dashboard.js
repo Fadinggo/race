@@ -955,7 +955,8 @@
           Number.isFinite(layer.order) && typeof layer.name === 'string' && typeof layer.now === 'string' && typeof layer.next === 'string')) return null;
     const labels = { ok: '夠用', part: '半套', none: '缺', todo: '還沒查' };
     return { updated: Date.parse(data.updated), layers: data.layers.map(layer => ({
-      ...layer, label: Object.hasOwn(labels, layer.state) ? labels[layer.state] : labels.todo,
+      ...layer, state: Object.hasOwn(labels, layer.state) ? layer.state : 'todo',
+      label: Object.hasOwn(labels, layer.state) ? labels[layer.state] : labels.todo,
       pct: typeof layer.pct === 'number' && Number.isFinite(layer.pct) ? Math.max(0, Math.min(100, layer.pct)) : 0
     })).sort((a, b) => a.order - b.order) };
   }
@@ -965,17 +966,18 @@
     if (!data) return;
     const nodes = [];
     const heading = element(doc, 'h2', '系統十層健檢');
-    const updated = element(doc, 'p', '更新：' + shortTaipeiTime(data.updated).replace('/', '-'), 'muted');
+    const updated = element(doc, 'p', '更新：' + shortTaipeiTime(data.updated).replace('/', '-') + ' 條越滿代表這一層越完整', 'muted');
     nodes.push(heading, updated);
     for (const layer of data.layers) {
-      const card = element(doc, 'div', null, 'layout-trader-block health-layer');
+      const card = element(doc, 'div', null, 'health-layer');
+      card.dataset.state = layer.state;
       const title = element(doc, 'div', null, 'health-title');
-      title.append(element(doc, 'strong', `${layer.order}　${layer.name}`), element(doc, 'span', layer.label, 'note-kind'));
-      const bar = element(doc, 'div', null, 'bar');
+      title.append(element(doc, 'strong', `${layer.order}　${layer.name}`), element(doc, 'span', layer.label, 'health-chip'));
+      const bar = element(doc, 'div', null, 'health-bar');
       const fill = element(doc, 'i');
       fill.style.width = layer.pct + '%';
       bar.append(fill);
-      card.append(title, bar, element(doc, 'p', '現況：' + layer.now), element(doc, 'p', '下一步：' + layer.next));
+      card.append(title, bar, element(doc, 'p', '現況：' + layer.now, 'health-now'), element(doc, 'p', '下一步：' + layer.next, 'health-next'));
       nodes.push(card);
     }
     section.replaceChildren(...nodes);
