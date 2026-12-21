@@ -983,6 +983,12 @@
 
   async function fetchLayers(fetcher, signal, nonce) {
     try {
+      const response = await fetcher(`data.json?v=${nonce}`, { cache: 'no-store', signal });
+      const data = response.ok ? await response.json() : null;
+      const layers = normalizeLayers(data && data.layers);
+      if (layers) return layers;
+    } catch (_) {}
+    try {
       const response = await fetcher(`layers.json?v=${nonce}`, { cache: 'no-store', signal });
       return response.ok ? normalizeLayers(await response.json()) : null;
     } catch (_) { return null; }
