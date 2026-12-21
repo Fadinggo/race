@@ -463,10 +463,24 @@ test('health layers normalize, render safely, and hide on missing or malformed d
   assert.deepEqual(descendants(section).filter(node => node.tagName === 'i').map(node => node.style.width), ['0%', '100%', '0%', '50%']);
   assert.equal(dashboard.normalizeLayers({ updated: 'bad', layers: [] }), null);
   assert.equal(dashboard.normalizeLayers({ updated: data.updated, layers: [{}] }), null);
-  let request;
-  assert.equal(await dashboard.fetchLayers(async (url, options) => { request = [url, options]; return { ok: false }; }, undefined, 123), null);
-  assert.equal(request[0], 'layers.json?v=123');
-  assert.equal(request[1].cache, 'no-store');
+  const requests = [];
+  const fetchData = async (url, options) => {
+    requests.push([url, options]);
+    return { ok: true, json: async () => ({ layers: data }) };
+  };
+  assert.deepEqual(await dashboard.fetchLayers(fetchData, undefined, 123), normalized);
+  assert.deepEqual(requests.map(request => request[0]), ['data.json?v=123']);
+  assert.equal(requests[0][1].cache, 'no-store');
+  for (const primary of [{}, { layers: { updated: 'bad', layers: [] } }, null]) {
+    const urls = [];
+    const result = await dashboard.fetchLayers(async url => {
+      urls.push(url);
+      return { ok: true, json: async () => url.startsWith('data.json') ? primary : data };
+    }, undefined, 123);
+    assert.deepEqual(result, normalized);
+    assert.deepEqual(urls, ['data.json?v=123', 'layers.json?v=123']);
+  }
+  assert.equal(await dashboard.fetchLayers(async () => ({ ok: false }), undefined, 1), null);
   assert.equal(await dashboard.fetchLayers(async () => ({ ok: true, json: async () => { throw new Error('bad JSON'); } }), undefined, 1), null);
   dashboard.renderLayers(documentSink, section, null);
   assert.equal(section.hidden, true);
