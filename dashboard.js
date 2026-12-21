@@ -934,6 +934,7 @@
       }
     }
 
+    startLayers(doc);
     updateStatus();
     refresh();
     setInterval(updateStatus, 1000);
@@ -948,7 +949,63 @@
     return { refresh };
   }
 
-  const api = { start, morph, number, timestamp, price, shortTaipeiTime, renderUpdated, pairSnapshot, freshness, traderView, renderCard, renderRows, groupTrades, renderGroupedRows, fetchPair, placeNotesShelf, stableRender, createRenderScheduler, restoreSavedScroll, startVersionCheck };
+  function normalizeLayers(data) {
+    if (!data || typeof data.updated !== 'string' || !Number.isFinite(Date.parse(data.updated)) ||
+        !Array.isArray(data.layers) || !data.layers.every(layer => layer && typeof layer === 'object' &&
+          Number.isFinite(layer.order) && typeof layer.name === 'string' && typeof layer.now === 'string' && typeof layer.next === 'string')) return null;
+    const labels = { ok: '夠用', part: '半套', none: '缺', todo: '還沒查' };
+    return { updated: Date.parse(data.updated), layers: data.layers.map(layer => ({
+      ...layer, label: Object.hasOwn(labels, layer.state) ? labels[layer.state] : labels.todo,
+      pct: typeof layer.pct === 'number' && Number.isFinite(layer.pct) ? Math.max(0, Math.min(100, layer.pct)) : 0
+    })).sort((a, b) => a.order - b.order) };
+  }
+
+  function renderLayers(doc, section, data) {
+    section.hidden = !data;
+    if (!data) return;
+    const nodes = [];
+    const heading = element(doc, 'h2', '系統十層健檢');
+    const updated = element(doc, 'p', '更新：' + shortTaipeiTime(data.updated).replace('/', '-'), 'muted');
+    nodes.push(heading, updated);
+    for (const layer of data.layers) {
+      const card = element(doc, 'div', null, 'layout-trader-block health-layer');
+      const title = element(doc, 'div', null, 'health-title');
+      title.append(element(doc, 'strong', `${layer.order}　${layer.name}`), element(doc, 'span', layer.label, 'note-kind'));
+      const bar = element(doc, 'div', null, 'bar');
+      const fill = element(doc, 'i');
+      fill.style.width = layer.pct + '%';
+      bar.append(fill);
+      card.append(title, bar, element(doc, 'p', '現況：' + layer.now), element(doc, 'p', '下一步：' + layer.next));
+      nodes.push(card);
+    }
+    section.replaceChildren(...nodes);
+  }
+
+  async function fetchLayers(fetcher, signal, nonce) {
+    try {
+      const response = await fetcher(`layers.json?v=${nonce}`, { cache: 'no-store', signal });
+      return response.ok ? normalizeLayers(await response.json()) : null;
+    } catch (_) { return null; }
+  }
+
+  function startLayers(doc) {
+    const section = doc.getElementById('health-layers');
+    if (!section) return;
+    let loading = false;
+    async function refresh() {
+      if (loading) return;
+      loading = true;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try { renderLayers(doc, section, await fetchLayers(root.fetch.bind(root), controller.signal, Date.now())); }
+      finally { clearTimeout(timeout); loading = false; }
+    }
+    refresh();
+    setInterval(refresh, REFRESH_MS);
+    doc.addEventListener('visibilitychange', () => { if (!doc.hidden) refresh(); });
+  }
+
+  const api = { normalizeLayers, renderLayers, fetchLayers, start, morph, number, timestamp, price, shortTaipeiTime, renderUpdated, pairSnapshot, freshness, traderView, renderCard, renderRows, groupTrades, renderGroupedRows, fetchPair, placeNotesShelf, stableRender, createRenderScheduler, restoreSavedScroll, startVersionCheck };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (typeof document !== 'undefined') {
     const begin = () => {
