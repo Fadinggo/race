@@ -518,6 +518,6 @@ test('bigpicture is normalized, safely rendered first, and omitted when invalid'
   const empty = dashboard.normalizeBigPicture({ ...base, inputs: {} });
   assert.match(empty.lines[0], /—/);
   assert.equal(empty.lines[1], '漲跌家數：—');
-  assert.equal(empty.lines[2], '平均資金費率：—');
+  assert.equal(empty.lines[2], '資金費率中位數：—');
   assert.equal(empty.lines[3], '波動：—');
 });

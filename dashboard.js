@@ -973,7 +973,7 @@
     const lines = [
       `BTC 日線：${trend(inputs.d_trend)}・4 小時：${trend(inputs.h4_trend)}`,
       finite(inputs.adv) && finite(inputs.dec) && finite(inputs.n) ? `漲跌家數：${inputs.adv} 漲／${inputs.dec} 跌（共 ${inputs.n} 檔，24 小時）` : '漲跌家數：—',
-      finite(inputs.funding_avg_8h) ? `平均資金費率：${(inputs.funding_avg_8h * 100).toFixed(4)}%／8 小時` : '平均資金費率：—',
+      finite(inputs.funding_avg_8h) ? `資金費率中位數：${(inputs.funding_avg_8h * 100).toFixed(4)}%／8 小時` : '資金費率中位數：—',
       `波動：${({ high: '高', mid: '中', low: '低' })[inputs.vol_state] || '—'}${finite(inputs.vol_pos) ? `（BTC 14 日波動在近 90 日範圍的位置 ${Math.round(inputs.vol_pos * 100)}%）` : ''}`
     ];
     return { updated, regime: big.regime, label: regimes[big.regime][0], stale, state: stale ? 'todo' : regimes[big.regime][1], lines };
