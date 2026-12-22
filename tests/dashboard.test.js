@@ -486,3 +486,38 @@ test('health layers normalize, render safely, and hide on missing or malformed d
   dashboard.renderLayers(documentSink, section, null);
   assert.equal(section.hidden, true);
 });
+
+test('bigpicture is normalized, safely rendered first, and omitted when invalid', async () => {
+  const layers = { updated: '2026-12-22T19:00:00+08:00', layers: [{ order: 1, name: 'L1', now: 'now', next: 'next', state: 'ok' }] };
+  const base = { updated: new Date().toISOString(), regime: 'bull', label: '<img src=x onerror=alert(1)>', stale: false,
+    inputs: { d_trend: 'up', h4_trend: 'flat', adv: 31, dec: 27, n: 60, funding_avg_8h: 0.000051, vol_state: 'high', vol_pos: 0.35 } };
+  const fetch = async bigpicture => dashboard.fetchLayers(async () => ({ ok: true, json: async () => ({ layers, ...(bigpicture === undefined ? {} : { bigpicture }) }) }), undefined, 1);
+  const data = await fetch(base);
+  assert.ok(data.big);
+  const section = new TextNode('section');
+  dashboard.renderLayers(documentSink, section, data);
+  const cards = descendants(section).filter(node => node.className === 'health-layer');
+  assert.equal(cards[0].dataset.big, '1');
+  assert.equal(cards[1].dataset.big, undefined);
+  assert.equal(descendants(cards[0]).find(node => node.className === 'health-chip').textContent, '偏多');
+  assert.equal(cards[0].dataset.state, 'ok');
+  assert.equal(descendants(section).filter(node => node.tagName === 'img').length, 0);
+  assert.deepEqual(['bull', 'bear', 'range', 'highvol'].map(regime => dashboard.normalizeBigPicture({ ...base, regime }).label), ['偏多', '偏空', '盤整', '高波動']);
+  for (const staleBig of [{ ...base, stale: true }, { ...base, updated: '2026-12-22T09:59:59+08:00' }]) {
+    const normalized = dashboard.normalizeBigPicture(staleBig, Date.parse('2026-12-22T19:00:00+08:00'));
+    assert.equal(normalized.state, 'todo');
+    dashboard.renderLayers(documentSink, section, { ...data, big: normalized });
+    assert.match(descendants(section).find(node => node.className === 'health-chip').textContent, /資料過期/);
+  }
+  for (const invalid of [undefined, { ...base, regime: 'other' }, { ...base, updated: 'bad' }, { ...base, inputs: null }]) {
+    const result = await fetch(invalid);
+    assert.equal(Object.hasOwn(result, 'big'), false);
+    dashboard.renderLayers(documentSink, section, result);
+    assert.equal(descendants(section).filter(node => node.className === 'health-layer').length, layers.layers.length);
+  }
+  const empty = dashboard.normalizeBigPicture({ ...base, inputs: {} });
+  assert.match(empty.lines[0], /—/);
+  assert.equal(empty.lines[1], '漲跌家數：—');
+  assert.equal(empty.lines[2], '資金費率中位數：—');
+  assert.equal(empty.lines[3], '波動：—');
+});

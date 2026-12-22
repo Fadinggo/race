@@ -961,6 +961,24 @@
     })).sort((a, b) => a.order - b.order) };
   }
 
+  function normalizeBigPicture(big, now = Date.now()) {
+    const regimes = { bull: ['偏多', 'ok'], bear: ['偏空', 'none'], range: ['盤整', 'todo'], highvol: ['高波動', 'part'] };
+    if (!record(big) || typeof big.updated !== 'string' || !Number.isFinite(Date.parse(big.updated)) ||
+        !Object.hasOwn(regimes, big.regime) || !record(big.inputs)) return null;
+    const updated = Date.parse(big.updated);
+    const stale = big.stale === true || now - updated > 9 * 3600 * 1000;
+    const inputs = big.inputs;
+    const trend = value => ({ up: '上升', down: '下降', flat: '橫盤' }[value] || '—');
+    const finite = value => typeof value === 'number' && Number.isFinite(value);
+    const lines = [
+      `BTC 日線：${trend(inputs.d_trend)}・4 小時：${trend(inputs.h4_trend)}`,
+      finite(inputs.adv) && finite(inputs.dec) && finite(inputs.n) ? `漲跌家數：${inputs.adv} 漲／${inputs.dec} 跌（共 ${inputs.n} 檔，24 小時）` : '漲跌家數：—',
+      finite(inputs.funding_avg_8h) ? `資金費率中位數：${(inputs.funding_avg_8h * 100).toFixed(4)}%／8 小時` : '資金費率中位數：—',
+      `波動：${({ high: '高', mid: '中', low: '低' })[inputs.vol_state] || '—'}${finite(inputs.vol_pos) ? `（BTC 14 日波動在近 90 日範圍的位置 ${Math.round(inputs.vol_pos * 100)}%）` : ''}`
+    ];
+    return { updated, regime: big.regime, label: regimes[big.regime][0], stale, state: stale ? 'todo' : regimes[big.regime][1], lines };
+  }
+
   function renderLayers(doc, section, data) {
     section.hidden = !data;
     if (!data) return;
@@ -968,6 +986,16 @@
     const heading = element(doc, 'h2', '系統十層健檢');
     const updated = element(doc, 'p', '更新：' + shortTaipeiTime(data.updated).replace('/', '-') + ' 條越滿代表這一層越完整', 'muted');
     nodes.push(heading, updated);
+    if (data.big) {
+      const big = data.big;
+      const card = element(doc, 'div', null, 'health-layer');
+      card.dataset.state = big.state;
+      card.dataset.big = '1';
+      const title = element(doc, 'div', null, 'health-title');
+      title.append(element(doc, 'strong', '大局'), element(doc, 'span', big.label + (big.stale ? '（資料過期）' : ''), 'health-chip'));
+      card.append(title, ...big.lines.map(line => element(doc, 'p', line, 'health-now')), element(doc, 'p', '只描述現況，不預測、不參與下單。更新：' + shortTaipeiTime(big.updated).replace('/', '-'), 'health-next'));
+      nodes.push(card);
+    }
     for (const layer of data.layers) {
       const card = element(doc, 'div', null, 'health-layer');
       card.dataset.state = layer.state;
@@ -988,7 +1016,10 @@
       const response = await fetcher(`data.json?v=${nonce}`, { cache: 'no-store', signal });
       const data = response.ok ? await response.json() : null;
       const layers = normalizeLayers(data && data.layers);
-      if (layers) return layers;
+      if (layers) {
+        const big = normalizeBigPicture(data && data.bigpicture);
+        return big ? { ...layers, big } : layers;
+      }
     } catch (_) {}
     try {
       const response = await fetcher(`layers.json?v=${nonce}`, { cache: 'no-store', signal });
@@ -1013,7 +1044,7 @@
     doc.addEventListener('visibilitychange', () => { if (!doc.hidden) refresh(); });
   }
 
-  const api = { normalizeLayers, renderLayers, fetchLayers, start, morph, number, timestamp, price, shortTaipeiTime, renderUpdated, pairSnapshot, freshness, traderView, renderCard, renderRows, groupTrades, renderGroupedRows, fetchPair, placeNotesShelf, stableRender, createRenderScheduler, restoreSavedScroll, startVersionCheck };
+  const api = { normalizeLayers, normalizeBigPicture, renderLayers, fetchLayers, start, morph, number, timestamp, price, shortTaipeiTime, renderUpdated, pairSnapshot, freshness, traderView, renderCard, renderRows, groupTrades, renderGroupedRows, fetchPair, placeNotesShelf, stableRender, createRenderScheduler, restoreSavedScroll, startVersionCheck };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (typeof document !== 'undefined') {
     const begin = () => {
