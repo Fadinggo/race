@@ -600,3 +600,44 @@ test('news block sits right after the big card and is absent when news is absent
   assert.match(board.textContent, /目前沒有項目/);
   assert.doesNotMatch(board.textContent, /買|賣|進場|加碼/);
 });
+
+test('news shows five categories in order, hides absent ones, and renders the calendar note as text', async () => {
+  const fresh = new Date().toISOString();
+  const attack = '<img src=x onerror=alert(1)>';
+  const item = (id, overrides = {}) => ({ id, time: fresh, line: '句子 ' + id, origin: { name: '來源', url: 'https://example.com/' + id }, relayer: null, direction: '不明', scope: '全市場', targets: [], ...overrides });
+  const many = prefix => Array.from({ length: 6 }, (_, n) => item(prefix + n));
+  const calendar = [{ date: '2026-12-23', time: '21:30', name: '事件', url: 'https://example.com/c' }];
+  const full = { updated: fresh, stale: false, calendar, calendar_note: '2027 年 CPI、非農日期待補', categories: { gold: many('g'), crypto: many('c'), tw: [item('t0', { line: attack, scope: '個別標的', targets: ['2330'] }), item('t1', { origin: { name: 'x', url: 'javascript:alert(1)' } }), ...many('t')], us: many('u'), macro: many('m'), evil: many('e') } };
+  const shape = node => [node.tagName, node.className, node.textContent];
+  const render = news => { const section = new TextNode('section'); dashboard.renderLayers(documentSink, section, { updated: Date.now(), layers: [], news }); return section.children.find(node => node.className === 'news-board'); };
+  const normalized = dashboard.normalizeNews(full);
+  assert.deepEqual(normalized.categories.map(category => category.key), ['macro', 'us', 'tw', 'crypto', 'gold']);
+  assert.equal(normalized.categories[2].items.length, 7);
+  const board = render(normalized);
+  assert.deepEqual(descendants(board).filter(node => node.tagName === 'h3').map(node => node.textContent), ['未來 7 天行事曆', '總體與政治（6）', '美股與產業（6）', '台股（7）', '加密（6）', '黃金與商品（6）']);
+  assert.deepEqual(descendants(board).filter(node => node.tagName === 'details').map(node => node.dataset.newsMore), ['macro', 'us', 'tw', 'crypto', 'gold']);
+  assert.equal(descendants(board).filter(node => node.tagName === 'img').length, 0);
+  assert.ok(descendants(board).some(node => node.className === 'news-line' && node.textContent === attack));
+  assert.match(board.textContent, /個別標的：2330/);
+  for (const a of descendants(board).filter(node => node.tagName === 'a')) { assert.equal(a.target, '_blank'); assert.equal(a.rel, 'noopener noreferrer'); assert.match(a.href, /^https:\/\//); }
+  const index = board.children.findIndex(node => node.className === 'news-cal');
+  assert.deepEqual(shape(board.children[index + 1]), ['p', 'muted', '註：2027 年 CPI、非農日期待補']);
+  const two = { updated: fresh, calendar, categories: { macro: many('m'), crypto: many('c') } };
+  const baseline = descendants(render(dashboard.normalizeNews(two))).map(shape);
+  for (const absent of [undefined, null, 'x', {}, []]) {
+    const news = { ...two, categories: { ...two.categories, ...(absent === undefined ? {} : { us: absent, tw: absent, gold: absent }) } };
+    assert.deepEqual(dashboard.normalizeNews(news).categories.map(category => category.key), ['macro', 'crypto']);
+    assert.deepEqual(descendants(render(dashboard.normalizeNews(news))).map(shape), baseline);
+  }
+  const onlyGold = dashboard.normalizeNews({ updated: fresh, calendar: [], categories: { gold: many('g') } });
+  assert.deepEqual(onlyGold.categories.map(category => [category.key, category.items.length]), [['macro', 0], ['crypto', 0], ['gold', 6]]);
+  assert.equal(descendants(render(onlyGold)).filter(node => node.textContent === '目前沒有項目。').length, 2);
+  for (const note of ['', '   ', 'x'.repeat(41), 42, null, undefined]) {
+    assert.equal(dashboard.normalizeNews({ ...two, calendar_note: note }).calendarNote, null);
+    assert.deepEqual(descendants(render(dashboard.normalizeNews({ ...two, calendar_note: note }))).map(shape), baseline);
+  }
+  const scripted = render(dashboard.normalizeNews({ ...two, calendar_note: '<script>x</script>' }));
+  assert.equal(descendants(scripted).filter(node => node.tagName === 'script').length, 0);
+  assert.ok(descendants(scripted).some(node => node.textContent === '註：<script>x</script>'));
+  assert.equal(dashboard.normalizeNews({ updated: fresh, calendar: [], calendar_note: '只有註記', categories: {} }), null);
+});

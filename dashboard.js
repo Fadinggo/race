@@ -995,17 +995,18 @@
       typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && Number.isFinite(Date.parse(item.date + 'T00:00:00Z')) &&
       (item.time === null || (typeof item.time === 'string' && /^\d{2}:\d{2}$/.test(item.time))) && typeof item.name === 'string' && item.name.trim() && safeUrl(item.url))
       .slice(0, 20).map(item => ({ date: item.date, time: item.time, name: item.name.slice(0, 60), url: safeUrl(item.url) }));
-    const categories = [['macro', '總體與政治'], ['crypto', '加密']].map(([key, name]) => ({ key, name, items: (Array.isArray(news.categories[key]) ? news.categories[key] : []).flatMap(item => {
+    const categories = [['macro', '總體與政治'], ['us', '美股與產業'], ['tw', '台股'], ['crypto', '加密'], ['gold', '黃金與商品']].map(([key, name]) => ({ key, name, items: (Array.isArray(news.categories[key]) ? news.categories[key] : []).flatMap(item => {
       if (!record(item) || typeof item.id !== 'string' || typeof item.time !== 'string' || !Number.isFinite(Date.parse(item.time)) || typeof item.line !== 'string' || !item.line.trim()) return [];
       const origin = namedLink(item.origin, 40);
       if (!origin) return [];
       return [{ id: item.id, time: Date.parse(item.time), line: item.line.slice(0, 120), origin, relayer: item.relayer === null ? null : namedLink(item.relayer, 40),
         direction: ['利多', '利空', '不明'].includes(item.direction) ? item.direction : '不明', scope: ['全市場', '板塊', '個別標的'].includes(item.scope) ? item.scope : '全市場',
         targets: Array.isArray(item.targets) ? item.targets.filter(target => typeof target === 'string' && /^[A-Z0-9]{2,10}$/.test(target)).slice(0, 5) : [] }];
-    }).slice(0, 20) }));
+    }).slice(0, 20) })).filter(category => category.items.length || category.key === 'macro' || category.key === 'crypto'); // the three newer categories show only when they have items
+    const calendarNote = typeof news.calendar_note === 'string' && news.calendar_note.trim() && news.calendar_note.trim().length <= 40 ? news.calendar_note.trim() : null;
     const updated = Date.parse(news.updated);
     if (!calendar.length && categories.every(category => !category.items.length)) return null;
-    return { updated, stale: news.stale === true || now - updated > 3 * 3600 * 1000, calendar, categories };
+    return { updated, stale: news.stale === true || now - updated > 3 * 3600 * 1000, calendar, calendarNote, categories };
   }
 
   function newsLink(doc, link) {
@@ -1030,6 +1031,7 @@
       }
       board.append(list);
     }
+    if (news.calendarNote) board.append(element(doc, 'p', '註：' + news.calendarNote, 'muted'));
     for (const category of news.categories) {
       board.append(element(doc, 'h3', `${category.name}（${category.items.length}）`));
       if (!category.items.length) { board.append(element(doc, 'p', '目前沒有項目。', 'muted')); continue; }
