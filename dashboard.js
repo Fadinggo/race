@@ -979,7 +979,87 @@
     return { updated, regime: big.regime, label: regimes[big.regime][0], stale, state: stale ? 'todo' : regimes[big.regime][1], lines };
   }
 
+
+  function normalizeNews(news, now = Date.now()) {
+    if (!record(news) || typeof news.updated !== 'string' || !Number.isFinite(Date.parse(news.updated)) || !record(news.categories)) return null;
+    const safeUrl = value => {
+      if (typeof value !== 'string' || value.length > 300) return null;
+      try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password ? url.href : null; } catch (_) { return null; }
+    };
+    const namedLink = (value, max) => {
+      if (!record(value) || typeof value.name !== 'string' || !value.name.trim()) return null;
+      const url = safeUrl(value.url);
+      return url ? { name: value.name.slice(0, max), url } : null;
+    };
+    const calendar = (Array.isArray(news.calendar) ? news.calendar : []).filter(item => record(item) &&
+      typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && Number.isFinite(Date.parse(item.date + 'T00:00:00Z')) &&
+      (item.time === null || (typeof item.time === 'string' && /^\d{2}:\d{2}$/.test(item.time))) && typeof item.name === 'string' && item.name.trim() && safeUrl(item.url))
+      .slice(0, 20).map(item => ({ date: item.date, time: item.time, name: item.name.slice(0, 60), url: safeUrl(item.url) }));
+    const categories = [['macro', '總體與政治'], ['crypto', '加密']].map(([key, name]) => ({ key, name, items: (Array.isArray(news.categories[key]) ? news.categories[key] : []).flatMap(item => {
+      if (!record(item) || typeof item.id !== 'string' || typeof item.time !== 'string' || !Number.isFinite(Date.parse(item.time)) || typeof item.line !== 'string' || !item.line.trim()) return [];
+      const origin = namedLink(item.origin, 40);
+      if (!origin) return [];
+      return [{ id: item.id, time: Date.parse(item.time), line: item.line.slice(0, 120), origin, relayer: item.relayer === null ? null : namedLink(item.relayer, 40),
+        direction: ['利多', '利空', '不明'].includes(item.direction) ? item.direction : '不明', scope: ['全市場', '板塊', '個別標的'].includes(item.scope) ? item.scope : '全市場',
+        targets: Array.isArray(item.targets) ? item.targets.filter(target => typeof target === 'string' && /^[A-Z0-9]{2,10}$/.test(target)).slice(0, 5) : [] }];
+    }).slice(0, 20) }));
+    const updated = Date.parse(news.updated);
+    if (!calendar.length && categories.every(category => !category.items.length)) return null;
+    return { updated, stale: news.stale === true || now - updated > 3 * 3600 * 1000, calendar, categories };
+  }
+
+  function newsLink(doc, link) {
+    const node = element(doc, 'a', link.name);
+    node.href = link.url; node.target = '_blank'; node.rel = 'noopener noreferrer';
+    return node;
+  }
+
+  function renderNews(doc, news) {
+    const board = element(doc, 'div', null, 'news-board');
+    const title = element(doc, 'div', null, 'health-title');
+    title.append(element(doc, 'strong', '新聞與大局'), element(doc, 'span', '更新 ' + shortTaipeiTime(news.updated).replace('/', '-') + (news.stale ? '（資料較舊）' : ''), 'health-chip'));
+    board.append(title, element(doc, 'p', '只列第一手來源的事實與影響範圍，一句話由固定樣板產生，不是建議。', 'muted'), element(doc, 'h3', '未來 7 天行事曆'));
+    if (!news.calendar.length) board.append(element(doc, 'p', '未來 7 天沒有已登錄的排定事件。', 'muted'));
+    else {
+      const list = element(doc, 'ul', null, 'news-cal');
+      for (const entry of news.calendar) {
+        const date = new Date(entry.date + 'T00:00:00Z');
+        const weekday = ['日', '一', '二', '三', '四', '五', '六'][date.getUTCDay()];
+        const li = element(doc, 'li', `${entry.date.slice(5)}（週${weekday}） ${entry.time || '時間未定'}　${entry.name}`);
+        li.append(newsLink(doc, { name: '來源', url: entry.url })); list.append(li);
+      }
+      board.append(list);
+    }
+    for (const category of news.categories) {
+      board.append(element(doc, 'h3', `${category.name}（${category.items.length}）`));
+      if (!category.items.length) { board.append(element(doc, 'p', '目前沒有項目。', 'muted')); continue; }
+      const list = entries => {
+        const ul = element(doc, 'ul', null, 'news-list');
+        for (const item of entries) {
+          const li = element(doc, 'li', null, 'news-item');
+          li.dataset.dir = { '利多': 'up', '利空': 'down', '不明': 'unknown' }[item.direction];
+          li.append(element(doc, 'p', item.line, 'news-line'));
+          const meta = element(doc, 'p', null, 'news-meta');
+          meta.append(element(doc, 'span', shortTaipeiTime(item.time).replace('/', '-')), newsLink(doc, item.origin));
+          if (item.relayer) meta.append(element(doc, 'span', '經 '), newsLink(doc, item.relayer));
+          const direction = element(doc, 'span', item.direction, 'news-chip'); direction.dataset.dir = li.dataset.dir;
+          meta.append(direction, element(doc, 'span', item.scope + (item.targets.length ? '：' + item.targets.join('、') : ''), 'news-chip'));
+          li.append(meta); ul.append(li);
+        }
+        return ul;
+      };
+      board.append(list(category.items.slice(0, 5)));
+      if (category.items.length > 5) {
+        const more = element(doc, 'details'); more.dataset.newsMore = category.key;
+        more.append(element(doc, 'summary', `展開其餘 ${category.items.length - 5} 則`), list(category.items.slice(5)));
+        board.append(more);
+      }
+    }
+    return board;
+  }
   function renderLayers(doc, section, data) {
+    const openNews = new Set();
+    if (typeof section.querySelectorAll === 'function') for (const details of section.querySelectorAll('details[data-news-more]')) if (details.open) openNews.add(details.dataset.newsMore);
     section.hidden = !data;
     if (!data) return;
     const nodes = [];
@@ -995,6 +1075,11 @@
       title.append(element(doc, 'strong', '大局'), element(doc, 'span', big.label + (big.stale ? '（資料過期）' : ''), 'health-chip'));
       card.append(title, ...big.lines.map(line => element(doc, 'p', line, 'health-now')), element(doc, 'p', '只描述現況，不預測、不參與下單。更新：' + shortTaipeiTime(big.updated).replace('/', '-'), 'health-next'));
       nodes.push(card);
+    }
+    if (data.news) {
+      const board = renderNews(doc, data.news);
+      if (typeof board.querySelectorAll === 'function') for (const details of board.querySelectorAll('details[data-news-more]')) if (openNews.has(details.dataset.newsMore)) details.open = true;
+      nodes.push(board);
     }
     for (const layer of data.layers) {
       const card = element(doc, 'div', null, 'health-layer');
@@ -1018,7 +1103,8 @@
       const layers = normalizeLayers(data && data.layers);
       if (layers) {
         const big = normalizeBigPicture(data && data.bigpicture);
-        return big ? { ...layers, big } : layers;
+        const news = normalizeNews(data && data.news);
+        return { ...layers, ...(big ? { big } : {}), ...(news ? { news } : {}) };
       }
     } catch (_) {}
     try {
@@ -1044,7 +1130,7 @@
     doc.addEventListener('visibilitychange', () => { if (!doc.hidden) refresh(); });
   }
 
-  const api = { normalizeLayers, normalizeBigPicture, renderLayers, fetchLayers, start, morph, number, timestamp, price, shortTaipeiTime, renderUpdated, pairSnapshot, freshness, traderView, renderCard, renderRows, groupTrades, renderGroupedRows, fetchPair, placeNotesShelf, stableRender, createRenderScheduler, restoreSavedScroll, startVersionCheck };
+  const api = { normalizeLayers, normalizeBigPicture, normalizeNews, renderLayers, fetchLayers, start, morph, number, timestamp, price, shortTaipeiTime, renderUpdated, pairSnapshot, freshness, traderView, renderCard, renderRows, groupTrades, renderGroupedRows, fetchPair, placeNotesShelf, stableRender, createRenderScheduler, restoreSavedScroll, startVersionCheck };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (typeof document !== 'undefined') {
     const begin = () => {
