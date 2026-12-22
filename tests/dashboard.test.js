@@ -495,25 +495,25 @@ test('bigpicture is normalized, safely rendered first, and omitted when invalid'
   const data = await fetch(base);
   assert.ok(data.big);
   const section = new TextNode('section');
-  dashboard.renderLayers(documentSink, section, data);
-  const cards = descendants(section).filter(node => node.className === 'health-layer');
-  assert.equal(cards[0].dataset.big, '1');
-  assert.equal(cards[1].dataset.big, undefined);
-  assert.equal(descendants(cards[0]).find(node => node.className === 'health-chip').textContent, '偏多');
-  assert.equal(cards[0].dataset.state, 'ok');
+  dashboard.renderOverview(documentSink, section, data);
+  const cards = descendants(section).filter(node => node.className === 'ov-big');
+  assert.equal(cards[0].dataset.tone, 'teal');
+  assert.equal(cards.length, 1);
+  assert.equal(descendants(cards[0]).find(node => node.className === 'ov-status-icon').textContent, '📈');
+  assert.equal(cards[0].children[0].children[1].textContent, '偏多');
   assert.equal(descendants(section).filter(node => node.tagName === 'img').length, 0);
   assert.deepEqual(['bull', 'bear', 'range', 'highvol'].map(regime => dashboard.normalizeBigPicture({ ...base, regime }).label), ['偏多', '偏空', '盤整', '高波動']);
   for (const staleBig of [{ ...base, stale: true }, { ...base, updated: '2026-12-22T09:59:59+08:00' }]) {
     const normalized = dashboard.normalizeBigPicture(staleBig, Date.parse('2026-12-22T19:00:00+08:00'));
     assert.equal(normalized.state, 'todo');
-    dashboard.renderLayers(documentSink, section, { ...data, big: normalized });
-    assert.match(descendants(section).find(node => node.className === 'health-chip').textContent, /資料過期/);
+    dashboard.renderOverview(documentSink, section, { ...data, big: normalized });
+    assert.match(descendants(section).find(node => node.tagName === 'strong').textContent, /資料過期/);
   }
   for (const invalid of [undefined, { ...base, regime: 'other' }, { ...base, updated: 'bad' }, { ...base, inputs: null }]) {
     const result = await fetch(invalid);
     assert.equal(Object.hasOwn(result, 'big'), false);
-    dashboard.renderLayers(documentSink, section, result);
-    assert.equal(descendants(section).filter(node => node.className === 'health-layer').length, layers.layers.length);
+    dashboard.renderOverview(documentSink, section, result);
+    assert.equal(descendants(section).filter(node => node.className === 'ov-big').length, 0);
   }
   const empty = dashboard.normalizeBigPicture({ ...base, inputs: {} });
   assert.match(empty.lines[0], /—/);
@@ -535,18 +535,18 @@ test('news is validated, safely rendered, ordered, and grouped', async () => {
   const data = await dashboard.fetchLayers(async () => ({ ok: true, json: async () => ({ layers, news }) }), undefined, 1);
   assert.ok(data.news);
   const section = new TextNode('section');
-  dashboard.renderLayers(documentSink, section, data);
+  dashboard.renderOverview(documentSink, section, data);
   const nodes = section.children;
-  const boardIndex = nodes.findIndex(node => node.className === 'news-board');
-  assert.equal(nodes.filter(node => node.className === 'news-board').length, 1);
-  assert.ok(boardIndex < nodes.findIndex(node => node.className === 'health-layer'));
-  assert.equal(descendants(section).filter(node => node.className === 'health-layer').length, 1);
+  const boardIndex = nodes.findIndex(node => node.className === 'ov-news');
+  assert.equal(nodes.filter(node => node.className === 'ov-news').length, 1);
+  assert.equal(nodes[0].textContent, '大局與新聞');
+  assert.equal(descendants(section).filter(node => node.className === 'ov-big').length, 0);
   const board = nodes[boardIndex];
   assert.match(board.textContent, /時間未定/);
   assert.equal(descendants(board).filter(node => node.tagName === 'details').length, 1);
   const details = descendants(board).find(node => node.tagName === 'details');
-  assert.equal(details.children[0].textContent, '展開其餘 2 則');
-  assert.equal(descendants(details).filter(node => node.className === 'news-item').length, 2);
+  assert.equal(details.children[0].textContent, '展開其餘 4 則');
+  assert.equal(descendants(details).filter(node => node.className === 'news-item').length, 4);
   assert.match(descendants(board).find(node => node.className === 'news-item').textContent, /個別標的：BTC、ETH/);
   for (const a of descendants(board).filter(node => node.tagName === 'a')) {
     assert.equal(a.target, '_blank'); assert.equal(a.rel, 'noopener noreferrer'); assert.match(a.href, /^https:\/\//);
@@ -561,21 +561,21 @@ test('news is validated, safely rendered, ordered, and grouped', async () => {
   const badUrls = ['javascript:alert(1)', 'http://example.com/', 'https://user:pw@example.com/', 'data:text/html,x', 42].map((url, n) => item(20 + n, { origin: { name: 'x', url } }));
   assert.equal(dashboard.normalizeNews({ updated: fresh, categories: { macro: badUrls, crypto: [] } }), null);
   const explicitlyStale = dashboard.normalizeNews({ updated: fresh, stale: true, categories: { macro: [item(1)], crypto: [] } });
-  dashboard.renderLayers(documentSink, section, { ...data, news: explicitlyStale });
-  assert.match(descendants(section).find(node => node.className === 'health-chip' && node.textContent.startsWith('更新')).textContent, /資料較舊/);
-  dashboard.renderLayers(documentSink, section, { ...data, news: safe });
+  dashboard.renderOverview(documentSink, section, { ...data, news: explicitlyStale });
+  assert.match(descendants(section).find(node => node.className === 'ov-small').textContent, /資料較舊/);
+  dashboard.renderOverview(documentSink, section, { ...data, news: safe });
   assert.equal(descendants(section).filter(node => node.tagName === 'img').length, 0);
-  assert.equal(descendants(section).find(node => node.className === 'news-line').textContent, attack);
-  const five = dashboard.normalizeNews({ updated: fresh, categories: { macro: Array.from({ length: 5 }, (_, n) => item(n)), crypto: [] } });
-  dashboard.renderLayers(documentSink, section, { ...data, news: five });
+  assert.equal(descendants(section).find(node => node.className === 'news-line').children[1].textContent, attack);
+  const three = dashboard.normalizeNews({ updated: fresh, categories: { macro: Array.from({ length: 3 }, (_, n) => item(n)), crypto: [] } });
+  dashboard.renderOverview(documentSink, section, { ...data, news: three });
   assert.equal(descendants(section).filter(node => node.tagName === 'details').length, 0);
   assert.equal(dashboard.normalizeNews({ updated: fresh, categories: {} }), null);
   assert.equal(dashboard.normalizeNews({ updated: 'bad', categories: { macro: [item(1)] } }), null);
   assert.equal(dashboard.normalizeNews({ updated: fresh }), null);
   assert.equal(dashboard.normalizeNews(null), null);
   const stale = dashboard.normalizeNews({ updated: new Date(Date.now() - 4 * 3600000).toISOString(), categories: { macro: [item(1)] } });
-  dashboard.renderLayers(documentSink, section, { ...data, news: stale });
-  assert.match(descendants(section).find(node => node.className === 'health-chip' && node.textContent.startsWith('更新')).textContent, /資料較舊/);
+  dashboard.renderOverview(documentSink, section, { ...data, news: stale });
+  assert.match(descendants(section).find(node => node.className === 'ov-small').textContent, /資料較舊/);
 });
 
 test('news block sits right after the big card and is absent when news is absent', async () => {
@@ -584,15 +584,15 @@ test('news block sits right after the big card and is absent when news is absent
   const bigpicture = { updated: fresh, regime: 'bull', stale: false, inputs: {} };
   const news = { updated: fresh, stale: false, calendar: [], categories: { macro: [{ id: 'a', time: fresh, line: '聯準會公布利率決議聲明', origin: { name: '聯準會', url: 'https://www.federalreserve.gov/x' }, relayer: { name: '轉述者', url: 'https://example.com/r' }, direction: '不明', scope: '全市場', targets: [] }], crypto: [] } };
   const load = body => dashboard.fetchLayers(async () => ({ ok: true, json: async () => body }), undefined, 1);
-  const render = data => { const section = new TextNode('section'); dashboard.renderLayers(documentSink, section, data); return section; };
+  const render = data => { const section = new TextNode('section'); dashboard.renderOverview(documentSink, section, data); return section; };
   const without = await load({ layers, bigpicture });
   assert.equal(Object.hasOwn(without, 'news'), false);
   for (const bad of [null, 'x', [], { updated: fresh, categories: { macro: [], crypto: [] }, calendar: [] }]) assert.equal(Object.hasOwn(await load({ layers, bigpicture, news: bad }), 'news'), false);
   const plain = render(without).children.map(node => [node.tagName, node.className, node.textContent]);
   const withNews = render(await load({ layers, bigpicture, news }));
   const names = withNews.children.map(node => node.className);
-  const at = names.indexOf('news-board');
-  assert.equal(withNews.children[at - 1].dataset.big, '1');
+  const at = names.indexOf('ov-news');
+  assert.equal(withNews.children[at - 1].className, 'ov-big');
   assert.deepEqual(withNews.children.filter((_, i) => i !== at).map(node => [node.tagName, node.className, node.textContent]), plain);
   const board = withNews.children[at];
   assert.match(board.textContent, /未來 7 天沒有已登錄的排定事件/);
@@ -609,18 +609,18 @@ test('news shows five categories in order, hides absent ones, and renders the ca
   const calendar = [{ date: '2026-12-23', time: '21:30', name: '事件', url: 'https://example.com/c' }];
   const full = { updated: fresh, stale: false, calendar, calendar_note: '2027 年 CPI、非農日期待補', categories: { gold: many('g'), crypto: many('c'), tw: [item('t0', { line: attack, scope: '個別標的', targets: ['2330'] }), item('t1', { origin: { name: 'x', url: 'javascript:alert(1)' } }), ...many('t')], us: many('u'), macro: many('m'), evil: many('e') } };
   const shape = node => [node.tagName, node.className, node.textContent];
-  const render = news => { const section = new TextNode('section'); dashboard.renderLayers(documentSink, section, { updated: Date.now(), layers: [], news }); return section.children.find(node => node.className === 'news-board'); };
+  const render = news => { const section = new TextNode('section'); dashboard.renderOverview(documentSink, section, { updated: Date.now(), layers: [], news }); return section.children.find(node => node.className === 'ov-news'); };
   const normalized = dashboard.normalizeNews(full);
   assert.deepEqual(normalized.categories.map(category => category.key), ['macro', 'us', 'tw', 'crypto', 'gold']);
   assert.equal(normalized.categories[2].items.length, 7);
   const board = render(normalized);
-  assert.deepEqual(descendants(board).filter(node => node.tagName === 'h3').map(node => node.textContent), ['未來 7 天行事曆', '總體與政治（6）', '美股與產業（6）', '台股（7）', '加密（6）', '黃金與商品（6）']);
+  assert.deepEqual(descendants(board).filter(node => node.tagName === 'h3').map(node => node.textContent), ['🗓 行事曆', '🏛 總體與政治', '🇺🇸 美股與產業', '🇹🇼 台股', '🪙 加密', '🥇 黃金與商品']);
   assert.deepEqual(descendants(board).filter(node => node.tagName === 'details').map(node => node.dataset.newsMore), ['macro', 'us', 'tw', 'crypto', 'gold']);
   assert.equal(descendants(board).filter(node => node.tagName === 'img').length, 0);
-  assert.ok(descendants(board).some(node => node.className === 'news-line' && node.textContent === attack));
+  assert.ok(descendants(board).some(node => node.className === 'news-line' && node.children[1].textContent === attack));
   assert.match(board.textContent, /個別標的：2330/);
   for (const a of descendants(board).filter(node => node.tagName === 'a')) { assert.equal(a.target, '_blank'); assert.equal(a.rel, 'noopener noreferrer'); assert.match(a.href, /^https:\/\//); }
-  const index = board.children.findIndex(node => node.className === 'news-cal');
+  const index = board.children.findIndex(node => node.className === 'ov-cal');
   assert.deepEqual(shape(board.children[index + 1]), ['p', 'muted', '註：2027 年 CPI、非農日期待補']);
   const two = { updated: fresh, calendar, categories: { macro: many('m'), crypto: many('c') } };
   const baseline = descendants(render(dashboard.normalizeNews(two))).map(shape);
@@ -640,4 +640,67 @@ test('news shows five categories in order, hides absent ones, and renders the ca
   assert.equal(descendants(scripted).filter(node => node.tagName === 'script').length, 0);
   assert.ok(descendants(scripted).some(node => node.textContent === '註：<script>x</script>'));
   assert.equal(dashboard.normalizeNews({ updated: fresh, calendar: [], calendar_note: '只有註記', categories: {} }), null);
+});
+
+test('overview isolates layers and renders visibility, regime tiles, ratio, and calendar offsets', () => {
+  const stamp = '2026-10-30T03:00:00+08:00';
+  const big = regime => dashboard.normalizeBigPicture({ updated: stamp, regime, inputs: { d_trend: 'up', h4_trend: 'down', adv: 3, dec: 1, funding_avg_8h: -0.000051, vol_state: 'mid' } }, now);
+  for (const [regime, icon, tone] of [['bull', '📈', 'teal'], ['bear', '📉', 'pink'], ['range', '↔️', 'grey'], ['highvol', '⚡', 'amber']]) {
+    assert.deepEqual([big(regime).view.icon, big(regime).view.tone], [icon, tone]);
+  }
+  const normalized = big('bull');
+  assert.deepEqual(normalized.view.tiles.map(tile => tile.value), ['↗', '↘', '3↑ 1↓', '-0.0051%', '中']);
+  const section = new TextNode('section');
+  dashboard.renderOverview(documentSink, section, null, now);
+  assert.equal(section.hidden, true); assert.equal(section.children.length, 0);
+  dashboard.renderOverview(documentSink, section, { big: normalized }, now);
+  assert.deepEqual(section.children.map(node => node.className || ''), ['', 'ov-big']);
+  const ratio = descendants(section).find(node => node.className === 'ov-ratio');
+  assert.equal(ratio.children[0].style.width, '75%');
+  const stale = dashboard.normalizeBigPicture({ updated: stamp, regime: 'bull', stale: true, inputs: {} }, now);
+  assert.equal(stale.view.tone, 'grey');
+  assert.match(descendants((dashboard.renderOverview(documentSink, section, { big: stale }), section)).find(node => node.tagName === 'strong').textContent, /資料過期/);
+  assert.deepEqual(stale.view.tiles.map(tile => tile.value), ['—', '—', '—', '—', '—']);
+  assert.equal(descendants(section).some(node => node.className === 'ov-ratio'), false);
+  const dates = [0, 1, 3, -1].map(day => new Date(now + 8 * 3600000 + day * 86400000).toISOString().slice(0, 10));
+  const news = dashboard.normalizeNews({ updated: stamp, calendar: dates.map((date, i) => ({ date, time: null, name: '事件', url: `https://example.com/${i}` })), categories: {} }, now);
+  dashboard.renderOverview(documentSink, section, { news }, now);
+  assert.deepEqual(descendants(section).filter(node => node.className === 'ov-away').map(node => node.textContent), ['今天', '明天', '3 天後', '已過']);
+});
+
+test('overview news uses 3 item cutoff, direction icons, category counts, and text-only attacks', () => {
+  const fresh = '2026-10-30T03:00:00+08:00';
+  const attack = '<img src=x onerror=alert(1)>';
+  const items = Array.from({ length: 4 }, (_, i) => ({ id: String(i), time: fresh, line: i === 0 ? attack : `句子 ${i}`, origin: { name: '來源', url: 'https://example.com' }, direction: ['利多', '利空', '不明', '利多'][i], scope: '全市場', targets: [] }));
+  const news = dashboard.normalizeNews({ updated: fresh, calendar: [{ date: '2026-10-30', time: null, name: attack, url: 'https://example.com/c' }], calendar_note: attack, categories: { macro: items } }, now);
+  const section = new TextNode('section'); dashboard.renderOverview(documentSink, section, { news }, now);
+  const board = descendants(section).find(node => node.className === 'ov-news');
+  assert.equal(descendants(board).filter(node => node.className === 'news-item').length, 4);
+  assert.equal(descendants(board).filter(node => node.tagName === 'details').length, 1);
+  assert.match(descendants(board).find(node => node.tagName === 'summary').textContent, /展開其餘 1 則/);
+  assert.deepEqual(descendants(board).filter(node => node.className === 'news-dir').slice(0, 3).map(node => [node.textContent, node.title, node.ariaLabel]), [['🟢', '利多', '利多'], ['🔴', '利空', '利空'], ['⚪', '不明', '不明']]);
+  assert.match(descendants(board).find(node => node.className === 'ov-small' && node.textContent.includes('則')).textContent, /4 則　🟢 2　🔴 1/);
+  assert.equal(descendants(board).filter(node => node.tagName === 'img' || node.tagName === 'script').length, 0);
+  assert.ok(board.textContent.includes(attack));
+  const three = dashboard.normalizeNews({ updated: fresh, categories: { macro: items.slice(0, 3) } }, now);
+  dashboard.renderOverview(documentSink, section, { news: three }, now);
+  assert.equal(descendants(section).filter(node => node.tagName === 'details').length, 0);
+});
+
+test('renderLayers keeps only its heading, update line, and ten layer cards', () => {
+  const data = { updated: now, big: dashboard.normalizeBigPicture({ updated: new Date(now).toISOString(), regime: 'bull', inputs: {} }, now), news: dashboard.normalizeNews({ updated: new Date(now).toISOString(), categories: { macro: [{ id: 'x', time: new Date(now).toISOString(), line: 'x', origin: { name: 'x', url: 'https://example.com' } }] } }, now), layers: Array.from({ length: 10 }, (_, i) => ({ order: i + 1, name: 'L', now: '', next: '', state: 'ok', label: '夠用', pct: 100 })) };
+  const section = new TextNode('section'); dashboard.renderLayers(documentSink, section, data);
+  assert.equal(section.children.length, 12);
+  assert.deepEqual(section.children.slice(0, 2).map(node => node.tagName), ['h2', 'p']);
+  assert.equal(descendants(section).some(node => node.dataset.big || /^ov-/.test(node.className) || /^news-/.test(node.className)), false);
+});
+
+test('big-picture tiles keep the full sentences of the old card as tooltips', () => {
+  const big = dashboard.normalizeBigPicture({ updated: new Date().toISOString(), regime: 'bear', stale: false, inputs: { d_trend: 'down', h4_trend: 'flat', adv: 20, dec: 37, n: 57, funding_avg_8h: -0.00005, vol_state: 'mid', vol_pos: 0.45 } });
+  const section = new TextNode('section');
+  dashboard.renderOverview(documentSink, section, { big });
+  const tiles = descendants(section).filter(node => node.className === 'ov-tile');
+  assert.deepEqual(tiles.map(node => node.title), [big.lines[0], big.lines[0], big.lines[1], big.lines[2], big.lines[3]]);
+  assert.match(tiles[2].title, /共 57 檔/);
+  assert.match(tiles[4].title, /45%/);
 });
