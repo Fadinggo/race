@@ -522,6 +522,14 @@ test('bigpicture is normalized, safely rendered first, and omitted when invalid'
   assert.equal(empty.lines[3], '波動：—');
 });
 
+test('Taiwan open data carries the licence credit only when shown', () => {
+  const fresh = '2026-12-24T03:00:00+08:00';
+  const item = id => ({ id, time: fresh, line: '新聞', origin: { name: '來源', url: 'https://example.com/' }, relayer: null, direction: '不明', scope: '全市場', targets: [] });
+  const text = categories => { const section = new TextNode('section'); dashboard.renderOverview(documentSink, section, { updated: fresh, layers: [], news: dashboard.normalizeNews({ updated: fresh, categories }) }); return section.textContent; };
+  assert.match(text({ macro: [item('1')], tw: [item('2')] }), /證券櫃檯買賣中心 2026 年開放資料，依政府資料開放授權條款第 1 版提供。/);
+  assert.doesNotMatch(text({ macro: [item('1')] }), /開放資料/);
+});
+
 test('only AI-written news notes carry the AI label', () => {
   const fresh = new Date().toISOString();
   const item = (id, extra) => ({ id, time: fresh, line: '新聞', origin: { name: '來源', url: 'https://example.com/' }, relayer: null, direction: '不明', scope: '全市場', targets: [], ...extra });
