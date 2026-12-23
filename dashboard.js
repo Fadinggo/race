@@ -1067,6 +1067,10 @@
       }
     }
     board.append(element(doc, 'p', '只列第一手來源的事實與影響範圍，不是建議。標「AI 整理」的重點和方向由 AI 依官方標題寫成，其餘由固定樣板產生。', 'muted'));
+    if (news.categories.some(category => category.key === 'tw')) {
+      const credit = element(doc, 'p', '台股資料：臺灣證券交易所、證券櫃檯買賣中心 ' + new Date(news.updated).getFullYear() + ' 年開放資料，依', 'muted');
+      credit.append(newsLink(doc, { name: '政府資料開放授權條款第 1 版', url: 'https://data.gov.tw/license' }), element(doc, 'span', '提供。')); board.append(credit);
+    }
     return board;
   }
 
