@@ -186,7 +186,7 @@ test('positions render A and B as separate blocks with collapsed details and hon
   assert.ok(node.textContent.includes('支撐守住。'));
   assert.ok(!node.textContent.includes('2400'));
   assert.ok(!node.textContent.includes('2700'));
-  assert.ok(node.textContent.includes('—'));
+  assert.doesNotMatch(node.textContent, /→|現價/);
   assert.ok(node.querySelectorAll('details').length >= 1);
   assert.equal(node.querySelectorAll('details').every(detail => !detail.open), true);
 });
@@ -284,7 +284,8 @@ test('snapshot position fields survive normalization and appear without stop-los
   const doc = makeDocument();
   layout.renderPositions(doc, doc.nodes.positions, normalized, [open()], now);
   const text = doc.nodes.positions.textContent;
-  assert.match(text, /2500 → 2512\.5/);
+  assert.match(text, /2500/);
+  assert.doesNotMatch(text, /→|2512|現價/);
   assert.match(text, /-0\.1234 USDT/);
   assert.match(text, /2 小時 5 分/);
   assert.match(text, /<b>突破支撐<\/b>/);

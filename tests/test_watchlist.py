@@ -42,6 +42,11 @@ class WatchlistValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(watchlist.WatchlistError, "^" + code + "$"):
             watchlist.validate_item(item)
 
+    def test_ref_price_is_optional_but_checked_when_present(self):
+        item = copy.deepcopy(BASE); del item["ref_price"]
+        self.assertIs(watchlist.validate_item(item), item)
+        self.invalid_item("ref_price", 0, "invalid_number")
+
     def test_empty_document_and_example_with_dated_public_id(self):
         self.assertEqual(watchlist.validate_document({"version": 1, "items": []}), [])
         item = copy.deepcopy(BASE)
@@ -75,7 +80,7 @@ class WatchlistValidationTests(unittest.TestCase):
                 watchlist.validate_document({"version": 1, "items": items})
 
     def test_missing_extra_and_nested_fields_reject_the_whole_item(self):
-        for field in BASE:
+        for field in (k for k in BASE if k != "ref_price"):
             item = copy.deepcopy(BASE)
             del item[field]
             with self.subTest(field=field), self.assertRaisesRegex(watchlist.WatchlistError, "invalid_item"):
