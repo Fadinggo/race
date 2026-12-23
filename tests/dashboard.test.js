@@ -522,6 +522,16 @@ test('bigpicture is normalized, safely rendered first, and omitted when invalid'
   assert.equal(empty.lines[3], '波動：—');
 });
 
+test('only AI-written news notes carry the AI label', () => {
+  const fresh = new Date().toISOString();
+  const item = (id, extra) => ({ id, time: fresh, line: '新聞', origin: { name: '來源', url: 'https://example.com/' }, relayer: null, direction: '不明', scope: '全市場', targets: [], ...extra });
+  const news = dashboard.normalizeNews({ updated: fresh, categories: { macro: [item('1', { ai: true }), item('2'), item('3', { ai: 'yes' })] } });
+  assert.deepEqual(news.categories[0].items.map(entry => entry.ai), [true, false, false]);
+  const section = new TextNode('section');
+  dashboard.renderOverview(documentSink, section, { updated: fresh, layers: [], news });
+  assert.deepEqual(descendants(section).filter(node => node.className === 'news-item').map(node => node.textContent.includes('AI 整理')), [true, false, false]);
+});
+
 test('news is validated, safely rendered, ordered, and grouped', async () => {
   const fresh = new Date().toISOString();
   const item = (n, overrides = {}) => ({ id: String(n), time: fresh, line: '新聞 ' + n, origin: { name: '來源', url: 'https://example.com/' }, relayer: null, direction: '利多', scope: '個別標的', targets: ['BTC', 'ETH', 'bad'], ...overrides });

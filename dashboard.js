@@ -1006,7 +1006,7 @@
       if (!record(item) || typeof item.id !== 'string' || typeof item.time !== 'string' || !Number.isFinite(Date.parse(item.time)) || typeof item.line !== 'string' || !item.line.trim()) return [];
       const origin = namedLink(item.origin, 40);
       if (!origin) return [];
-      return [{ id: item.id, time: Date.parse(item.time), line: item.line.slice(0, 120), origin, relayer: item.relayer === null ? null : namedLink(item.relayer, 40),
+      return [{ id: item.id, time: Date.parse(item.time), line: item.line.slice(0, 120), ai: item.ai === true, origin, relayer: item.relayer === null ? null : namedLink(item.relayer, 40),
         direction: ['利多', '利空', '不明'].includes(item.direction) ? item.direction : '不明', scope: ['全市場', '板塊', '個別標的'].includes(item.scope) ? item.scope : '全市場',
         targets: Array.isArray(item.targets) ? item.targets.filter(target => typeof target === 'string' && /^[A-Z0-9]{2,10}$/.test(target)).slice(0, 5) : [] }];
     }).slice(0, 20) })).filter(category => category.items.length || category.key === 'macro' || category.key === 'crypto'); // the three newer categories show only when they have items
@@ -1054,6 +1054,7 @@
           meta.append(element(doc, 'span', shortTaipeiTime(item.time).replace('/', '-')), newsLink(doc, item.origin));
           if (item.relayer) meta.append(element(doc, 'span', '經 '), newsLink(doc, item.relayer));
           meta.append(element(doc, 'span', item.scope + (item.targets.length ? '：' + item.targets.join('、') : ''), 'news-chip'));
+          if (item.ai) meta.append(element(doc, 'span', 'AI 整理', 'news-chip'));
           li.append(meta); ul.append(li);
         }
         return ul;
@@ -1065,7 +1066,7 @@
         board.append(more);
       }
     }
-    board.append(element(doc, 'p', '只列第一手來源的事實與影響範圍，一句話由固定樣板產生，不是建議。', 'muted'));
+    board.append(element(doc, 'p', '只列第一手來源的事實與影響範圍，不是建議。標「AI 整理」的重點和方向由 AI 依官方標題寫成，其餘由固定樣板產生。', 'muted'));
     return board;
   }
 
