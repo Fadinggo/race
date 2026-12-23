@@ -25,15 +25,17 @@
   }
 
   function watchShape(item) {
-    const keys = ['id', 'trader', 'instrument', 'direction', 'summary', 'detail', 'confidence', 'created_ts', 'expires_ts', 'ref_price', 'outcome'];
-    if (!exact(item, Object.hasOwn(item || {}, 'status') ? [...keys, 'status'] : keys) ||
+    // ref_price is optional: the exporter no longer publishes OKX prices (OKX API Agreement 9.4(a)).
+    const keys = ['id', 'trader', 'instrument', 'direction', 'summary', 'detail', 'confidence', 'created_ts', 'expires_ts', 'outcome']
+      .concat(Object.hasOwn(item || {}, 'ref_price') ? ['ref_price'] : [], Object.hasOwn(item || {}, 'status') ? ['status'] : []);
+    if (!exact(item, keys) ||
         !text(item.id, 80) || item.id.trim() !== item.id || /\s/u.test(item.id) ||
         !TRADERS.includes(item.trader) || !symbol(item.instrument) || !direction(item.direction) ||
         !text(item.summary, 60) || !exact(item.detail, ['reason', 'plan', 'invalidation']) ||
         !Object.values(item.detail).every(value => text(value, 1500, true)) ||
         !finite(item.confidence) || item.confidence < 0 || item.confidence > 100 ||
         !epoch(item.created_ts) || !epoch(item.expires_ts) || item.expires_ts <= item.created_ts ||
-        !finite(item.ref_price) || item.ref_price <= 0 ||
+        (Object.hasOwn(item, 'ref_price') && (!finite(item.ref_price) || item.ref_price <= 0)) ||
         (Object.hasOwn(item, 'status') && !['active', 'expired'].includes(item.status))) return false;
     return item.outcome === null || (exact(item.outcome, ['price_at_expiry', 'change_pct', 'verdict', 'review']) &&
       finite(item.outcome.price_at_expiry) && item.outcome.price_at_expiry > 0 && finite(item.outcome.change_pct) &&
@@ -302,7 +304,7 @@
         block.append(element(doc, 'p', `空手（過去 24 小時 ${recent.length} 筆交易）`, 'muted'));
       } else {
         const header = element(doc, 'div', undefined, 'layout-summary position-head');
-        ['標的與方向', '進場原因', '數量', '進場價 → 現價', '未實現損益', '持有時間'].forEach(label => header.append(element(doc, 'span', label)));
+        ['標的與方向', '進場原因', '數量', '進場價', '未實現損益', '持有時間'].forEach(label => header.append(element(doc, 'span', label)));
         block.append(header);
         for (const position of account.positions) {
           const note = latestOpen(notes, trader, position.inst);
@@ -320,7 +322,7 @@
           const own = detailRow(doc, key, [
             `${position.inst || '—'} ${position.side ? sideLabel(position.side) : '—'}`, clipReason(reason),
             `${displayNumber(position.size)} ${position.unit || '—'}`,
-            `${price(position.averagePrice)} → ${price(position.markPrice)}`,
+            price(position.averagePrice),
             { text: pnl, className: finite(position.upl) ? position.upl >= 0 ? 'pos' : 'neg' : 'muted' },
             held
           ], preserved);

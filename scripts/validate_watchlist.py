@@ -27,7 +27,8 @@ MAX_SUMMARY = 60
 MAX_DETAIL = 1500
 MAX_REVIEW = 300
 ITEM_FIELDS = frozenset({"id", "trader", "instrument", "direction", "summary", "detail",
-                         "confidence", "created_ts", "expires_ts", "ref_price", "outcome"})
+                         "confidence", "created_ts", "expires_ts", "outcome"})
+OPTIONAL_FIELDS = frozenset({"ref_price", "status"})  # ref_price: OKX prices are no longer published (OKX API Agreement 9.4(a))
 DETAIL_FIELDS = frozenset({"reason", "plan", "invalidation"})
 OUTCOME_FIELDS = frozenset({"price_at_expiry", "change_pct", "verdict", "review"})
 STATUSES = frozenset({"active", "expired"})
@@ -82,7 +83,7 @@ def timestamp_value(value):
 
 def validate_item(item):
     if (not isinstance(item, dict)
-            or set(item) not in (ITEM_FIELDS, ITEM_FIELDS | {"status"})):
+            or not ITEM_FIELDS <= set(item) <= ITEM_FIELDS | OPTIONAL_FIELDS):
         raise WatchlistError("invalid_item")
     identity = symbol_value(item["id"], maximum=MAX_ID, code="invalid_id")
     instrument = symbol_value(item["instrument"], maximum=MAX_INSTRUMENT, code="invalid_instrument")
@@ -98,7 +99,7 @@ def validate_item(item):
     created = timestamp_value(item["created_ts"])
     if timestamp_value(item["expires_ts"]) <= created:
         raise WatchlistError("invalid_timestamp")
-    if not finite_number(item["ref_price"]) or item["ref_price"] <= 0:
+    if "ref_price" in item and (not finite_number(item["ref_price"]) or item["ref_price"] <= 0):
         raise WatchlistError("invalid_number")
 
     texts = [text_value(item["summary"], maximum=MAX_SUMMARY, blank=False)]
