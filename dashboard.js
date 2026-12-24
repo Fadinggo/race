@@ -998,10 +998,12 @@
       const url = safeUrl(value.url);
       return url ? { name: value.name.slice(0, max), url } : null;
     };
-    const calendar = (Array.isArray(news.calendar) ? news.calendar : []).filter(item => record(item) &&
+    const calendarRows = (rows, max) => (Array.isArray(rows) ? rows : []).filter(item => record(item) &&
       typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && Number.isFinite(Date.parse(item.date + 'T00:00:00Z')) &&
       (item.time === null || (typeof item.time === 'string' && /^\d{2}:\d{2}$/.test(item.time))) && typeof item.name === 'string' && item.name.trim() && safeUrl(item.url))
-      .slice(0, 20).map(item => ({ date: item.date, time: item.time, name: item.name.slice(0, 60), url: safeUrl(item.url) }));
+      .slice(0, max).map(item => ({ date: item.date, time: item.time, name: item.name.slice(0, 60), url: safeUrl(item.url) }));
+    const calendar = calendarRows(news.calendar, 20), calendarMore = calendarRows(news.calendar_more, 40);
+    const calendarTbd = (Array.isArray(news.calendar_tbd) ? news.calendar_tbd : []).filter(name => typeof name === 'string' && name.trim() && name.length <= 20).slice(0, 20);
     const categories = [['macro', '總體與政治'], ['us', '美股與產業'], ['tw', '台股'], ['crypto', '加密'], ['gold', '黃金與商品']].map(([key, name]) => ({ key, name, items: (Array.isArray(news.categories[key]) ? news.categories[key] : []).flatMap(item => {
       if (!record(item) || typeof item.id !== 'string' || typeof item.time !== 'string' || !Number.isFinite(Date.parse(item.time)) || typeof item.line !== 'string' || !item.line.trim()) return [];
       const origin = namedLink(item.origin, 40);
@@ -1011,9 +1013,10 @@
         targets: Array.isArray(item.targets) ? item.targets.filter(target => typeof target === 'string' && /^[A-Z0-9]{2,10}$/.test(target)).slice(0, 5) : [] }];
     }).slice(0, 20) })).filter(category => category.items.length || category.key === 'macro' || category.key === 'crypto'); // the three newer categories show only when they have items
     const calendarNote = typeof news.calendar_note === 'string' && news.calendar_note.trim() && news.calendar_note.trim().length <= 40 ? news.calendar_note.trim() : null;
+    const pinned = Array.isArray(news.top) ? categories.flatMap(category => category.items.filter(item => news.top.includes(item.id))).slice(0, 2) : []; // big days: shown first, not repeated below
     const updated = Date.parse(news.updated);
-    if (!calendar.length && categories.every(category => !category.items.length)) return null;
-    return { updated, stale: news.stale === true || now - updated > 3 * 3600 * 1000, calendar, calendarNote, categories };
+    if (!calendar.length && !calendarMore.length && !calendarTbd.length && categories.every(category => !category.items.length)) return null;
+    return { updated, stale: news.stale === true || now - updated > 3 * 3600 * 1000, calendar, calendarMore, calendarTbd, calendarNote, pinned, categories };
   }
 
   function newsLink(doc, link) {
@@ -1025,44 +1028,55 @@
   function renderNews(doc, news, now = Date.now()) {
     const board = element(doc, 'div', null, 'ov-news');
     const row = (heading, small) => { const node = element(doc, 'div', null, 'ov-row'); node.append(element(doc, 'h3', heading), element(doc, 'span', small, 'ov-small')); return node; };
+    const list = entries => {
+      const ul = element(doc, 'ul', null, 'news-list');
+      for (const item of entries) {
+        const li = element(doc, 'li', null, 'news-item');
+        li.dataset.dir = { '利多': 'up', '利空': 'down', '不明': 'unknown' }[item.direction];
+        const line = element(doc, 'p', null, 'news-line'); const direction = element(doc, 'span', { 利多: '🟢', 利空: '🔴', 不明: '⚪' }[item.direction], 'news-dir'); direction.ariaLabel = item.direction; direction.title = item.direction; line.append(direction, element(doc, 'span', item.line)); li.append(line);
+        const meta = element(doc, 'p', null, 'news-meta');
+        meta.append(element(doc, 'span', shortTaipeiTime(item.time).replace('/', '-')), newsLink(doc, item.origin));
+        if (item.relayer) meta.append(element(doc, 'span', '經 '), newsLink(doc, item.relayer));
+        meta.append(element(doc, 'span', item.scope + (item.targets.length ? '：' + item.targets.join('、') : ''), 'news-chip'));
+        if (item.ai) meta.append(element(doc, 'span', 'AI 整理', 'news-chip'));
+        li.append(meta); ul.append(li);
+      }
+      return ul;
+    };
+    if (news.pinned.length) board.append(row('📌 大事', ''), list(news.pinned));
     board.append(row('🗓 行事曆', '更新 ' + shortTaipeiTime(news.updated).replace('/', '-') + (news.stale ? '（資料較舊）' : '')));
     if (!news.calendar.length) board.append(element(doc, 'p', '未來 7 天沒有已登錄的排定事件。', 'muted'));
-    else {
+    const calendarList = entries => {
       const list = element(doc, 'ul', null, 'ov-cal');
       const today = new Date(now + 8 * 3600000); const todayDay = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
-      for (const entry of news.calendar) {
+      for (const entry of entries) {
         const date = new Date(entry.date + 'T00:00:00Z');
         const weekday = ['日', '一', '二', '三', '四', '五', '六'][date.getUTCDay()];
         const diff = (Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) - todayDay) / 86400000;
         const li = element(doc, 'li'); li.append(element(doc, 'span', `${entry.date.slice(5)} 週${weekday}`, 'ov-tag'), element(doc, 'span', diff < 0 ? '已過' : diff === 0 ? '今天' : diff === 1 ? '明天' : `${diff} 天後`, 'ov-away'), element(doc, 'span', `${entry.time || '時間未定'} ${entry.name}`), newsLink(doc, { name: '來源', url: entry.url })); list.append(li);
       }
-      board.append(list);
+      return list;
+    };
+    if (news.calendar.length) board.append(calendarList(news.calendar));
+    if (news.calendarMore.length || news.calendarTbd.length) {
+      const more = element(doc, 'details'); more.dataset.newsMore = 'calendar';
+      more.append(element(doc, 'summary', `展開未來 30 天（再 ${news.calendarMore.length} 件）`));
+      if (news.calendarMore.length) more.append(calendarList(news.calendarMore));
+      if (news.calendarTbd.length) more.append(element(doc, 'p', '日期未定（官方還沒公告，或官方頁查不到）：' + news.calendarTbd.join('、'), 'muted'));
+      board.append(more);
     }
     if (news.calendarNote) board.append(element(doc, 'p', '註：' + news.calendarNote, 'muted'));
     const icons = { macro: '🏛', us: '🇺🇸', tw: '🇹🇼', crypto: '🪙', gold: '🥇' };
     for (const category of news.categories) {
-      const up = category.items.filter(item => item.direction === '利多').length, down = category.items.filter(item => item.direction === '利空').length;
-      board.append(row(`${icons[category.key]} ${category.name}`, `${category.items.length} 則　🟢 ${up}　🔴 ${down}`));
+      const rest = category.items.filter(item => !news.pinned.includes(item));
+      if (category.items.length && !rest.length) continue;
+      const up = rest.filter(item => item.direction === '利多').length, down = rest.filter(item => item.direction === '利空').length;
+      board.append(row(`${icons[category.key]} ${category.name}`, `${rest.length} 則　🟢 ${up}　🔴 ${down}`));
       if (!category.items.length) { board.append(element(doc, 'p', '目前沒有項目。', 'muted')); continue; }
-      const list = entries => {
-        const ul = element(doc, 'ul', null, 'news-list');
-        for (const item of entries) {
-          const li = element(doc, 'li', null, 'news-item');
-          li.dataset.dir = { '利多': 'up', '利空': 'down', '不明': 'unknown' }[item.direction];
-          const line = element(doc, 'p', null, 'news-line'); const direction = element(doc, 'span', { 利多: '🟢', 利空: '🔴', 不明: '⚪' }[item.direction], 'news-dir'); direction.ariaLabel = item.direction; direction.title = item.direction; line.append(direction, element(doc, 'span', item.line)); li.append(line);
-          const meta = element(doc, 'p', null, 'news-meta');
-          meta.append(element(doc, 'span', shortTaipeiTime(item.time).replace('/', '-')), newsLink(doc, item.origin));
-          if (item.relayer) meta.append(element(doc, 'span', '經 '), newsLink(doc, item.relayer));
-          meta.append(element(doc, 'span', item.scope + (item.targets.length ? '：' + item.targets.join('、') : ''), 'news-chip'));
-          if (item.ai) meta.append(element(doc, 'span', 'AI 整理', 'news-chip'));
-          li.append(meta); ul.append(li);
-        }
-        return ul;
-      };
-      board.append(list(category.items.slice(0, 3)));
-      if (category.items.length > 3) {
+      board.append(list(rest.slice(0, 3)));
+      if (rest.length > 3) {
         const more = element(doc, 'details'); more.dataset.newsMore = category.key;
-        more.append(element(doc, 'summary', `展開其餘 ${category.items.length - 3} 則`), list(category.items.slice(3)));
+        more.append(element(doc, 'summary', `展開其餘 ${rest.length - 3} 則`), list(rest.slice(3)));
         board.append(more);
       }
     }

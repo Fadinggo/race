@@ -722,3 +722,27 @@ test('big-picture tiles keep the full sentences of the old card as tooltips', ()
   assert.match(tiles[2].title, /共 57 檔/);
   assert.match(tiles[4].title, /45%/);
 });
+
+test('news pins the big day first, folds days 8 to 30, and lists undated events as text', () => {
+  const fresh = '2026-10-30T03:00:00+08:00', attack = '<img src=x onerror=alert(1)>';
+  const item = (id, line) => ({ id, time: fresh, line, origin: { name: '來源', url: 'https://example.com/' + id }, direction: '不明', scope: '全市場', targets: [] });
+  const day = (date, name) => ({ date, time: null, name, url: 'https://example.com/c' });
+  const raw = { updated: fresh, top: ['big', 'missing'], calendar: [], calendar_more: [day('2026-11-10', attack), day('bad', 'x')], calendar_tbd: [attack.slice(0, 20), 5, 'x'.repeat(21)], categories: { macro: [item('m', '一般')], tw: [item('big', '大跌'), ...['a', 'b', 'c', 'd'].map(id => item(id, id))] } };
+  const render = news => { const section = new TextNode('section'); dashboard.renderOverview(documentSink, section, { news: dashboard.normalizeNews(news, now) }, now); return descendants(section).find(node => node.className === 'ov-news'); };
+  const board = render(raw);
+  assert.equal(descendants(board).filter(node => node.tagName === 'h3')[0].textContent, '📌 大事');
+  assert.equal(descendants(board).filter(node => node.className === 'news-line' && node.textContent.includes('大跌')).length, 1);
+  assert.match(descendants(board).find(node => node.className === 'news-item').textContent, /大跌/);
+  const details = descendants(board).filter(node => node.tagName === 'details');
+  assert.deepEqual(details.map(node => [node.dataset.newsMore, node.children[0].textContent]), [['calendar', '展開未來 30 天（再 1 件）'], ['tw', '展開其餘 1 則']]);
+  assert.match(details[0].textContent, /日期未定（官方還沒公告，或官方頁查不到）：<img src=x onerror=/);
+  assert.doesNotMatch(details[0].textContent, /xxxxx/);
+  assert.equal(descendants(board).filter(node => node.tagName === 'img').length, 0);
+  const only = render({ ...raw, categories: { macro: [], tw: [item('big', '大跌')] } });
+  assert.equal(descendants(only).some(node => node.textContent.includes('🇹🇼')), false);
+  for (const bad of [undefined, null, 'x', {}, 5]) {
+    const plain = render({ ...raw, top: bad, calendar_more: bad, calendar_tbd: bad });
+    assert.deepEqual(descendants(plain).filter(node => node.tagName === 'details').map(node => node.dataset.newsMore), ['tw']);
+    assert.equal(descendants(plain).some(node => node.textContent === '📌 大事'), false);
+  }
+});
